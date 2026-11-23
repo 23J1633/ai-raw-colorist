@@ -12,7 +12,7 @@
 | :---: | :---: |
 | <a href="https://www.23j1633.xyz/ai-raw-colorist/images/eaves-neutral-900.jpg"><img src="https://www.23j1633.xyz/ai-raw-colorist/images/eaves-neutral-480.jpg" width="210" alt="原图，暗蓝天空和阴影中的墙面"></a> | <a href="https://www.23j1633.xyz/ai-raw-colorist/images/eaves-sun-900.jpg"><img src="https://www.23j1633.xyz/ai-raw-colorist/images/eaves-sun-480.jpg" width="210" alt="调色后，蓝天映衬着阳光照亮的金色墙面"></a> |
 
-官网还收录了三角梅的柔光、室内的斜阳和街边的窗景。[查看实拍样片](https://www.23j1633.xyz/ai-raw-colorist/#photos)
+官网还收录了窗影里的 ONE LOVE 挂画、室内的斜阳和街边的窗景。[查看实拍样片](https://www.23j1633.xyz/ai-raw-colorist/#photos)
 
 ## 安装
 

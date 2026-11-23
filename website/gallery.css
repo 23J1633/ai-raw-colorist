@@ -45,7 +45,7 @@ h1 { font-size: clamp(2.3rem,4.25vw,4.25rem); line-height: 1.12; letter-spacing:
 .section-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .4rem 1rem; margin-bottom: 1.15rem; }
 h2 { font-size: clamp(1.6rem,2.65vw,2.45rem); line-height: 1.2; letter-spacing: -.04em; }
 .gallery, .screens { display: grid; gap: clamp(1rem,2.2vw,1.95rem); align-items: start; }
-.gallery { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.gallery { grid-template-columns: minmax(0,.45fr) repeat(2,minmax(0,1fr)); }
 .screens { grid-template-columns: minmax(0,2fr) minmax(0,1fr); }
 .gallery figcaption, .screens figcaption { padding-top: .65rem; }
 h3 { font-size: 1.05rem; line-height: 1.45; }
