@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title-iris">
+  <title id="title-iris">RAW Studio · 光圈</title>
+  <style>svg { color: #292822; } @media (prefers-color-scheme: dark) { svg { color: #f0e8d8; } }</style>
+  <defs>
+    <mask id="iris" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+      <rect width="64" height="64" fill="white"/>
+      <path fill="black" d="M24.52 18.97L35.84 20.44L40.74 32.00L32.24 41.37L21.45 38.51L17.27 28.09Z"/>
+      <path fill="black" d="M22.76 19.49L56.10 -23.63L58.87 -21.43L24.40 20.80Z"/>
+      <path fill="black" d="M34.49 19.21L88.60 25.70L88.19 28.86L34.22 21.29Z"/>
+      <path fill="black" d="M41.12 30.21L63.28 80.01L59.58 81.58L39.19 31.03Z"/>
+      <path fill="black" d="M34.02 40.97L-1.90 81.96L-4.87 79.26L32.47 39.55Z"/>
+      <path fill="black" d="M22.63 39.91L-30.19 26.47L-29.37 23.39L23.17 37.88Z"/>
+      <path fill="black" d="M16.85 29.87L-4.18 -20.41L-0.78 -21.78L18.80 29.09Z"/>
+    </mask>
+  </defs>
+  <path fill="currentColor" mask="url(#iris)" d="M24.52 18.97L35.84 20.44L57.22 23.22C53.87 13.60 45.33 6.72 35.22 5.49ZM35.84 20.44L40.74 32.00L50.89 55.94C60.56 48.31 64.69 35.62 61.37 23.76ZM40.74 32.00L32.24 41.37L18.83 56.14C28.76 61.56 41.00 60.34 49.67 53.07ZM32.24 41.37L21.45 38.51L2.34 33.44C2.83 43.59 8.48 52.79 17.31 57.81ZM21.45 38.51L17.27 28.09L12.20 15.46C7.77 20.77 5.65 27.62 6.32 34.50ZM17.27 28.09L24.52 18.97L37.58 2.52C27.67 0.65 17.48 3.88 10.46 11.12Z"/>
+</svg>

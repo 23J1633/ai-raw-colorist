@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>AI RAW 调色师 · 实拍样片与下载</title>
+  <meta name="description" content="看大芬油画村的 RAW 调色前后、实拍样片和真实工作台。下载 23J1633 开源的 Codex 摄影调色 skill。">
+  <meta property="og:title" content="AI RAW 调色师 · 大芬实拍样片">
+  <meta property="og:description" content="看原图与成片的差别，再把可编辑的 XMP 带回 Lightroom。">
+  <meta property="og:type" content="website">
+  <link rel="canonical" href="https://www.23j1633.xyz/ai-raw-colorist/">
+  <meta property="og:url" content="https://www.23j1633.xyz/ai-raw-colorist/">
+  <meta property="og:image" content="https://www.23j1633.xyz/ai-raw-colorist/images/bougainvillea-1200.jpg">
+  <meta property="og:image:alt" content="大芬油画村的三角梅在日光中越过白色格窗">
+  <link rel="icon" href="raw-studio.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="gallery.css">
+  <script src="gallery.js" defer></script>
+</head>
+<body>
+  <header class="mast wrap">
+    <a class="brand" href="./"><img src="raw-studio.svg" width="36" height="36" alt=""><strong>RAW Studio</strong></a>
+    <nav aria-label="页面导航"><a href="#photos">实拍样片</a><a href="#studio">工作台</a><a href="https://github.com/23J1633/ai-raw-colorist">GitHub</a></nav>
+  </header>
+
+  <main>
+    <section class="hero wrap" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <h1 id="hero-title">AI RAW 调色师</h1>
+        <p class="intro">给 Codex 一句话或一张参考图，让它调整 RAW、逐张评审。满意的版本可以带回 Lightroom 接着修。</p>
+        <blockquote>“天要蓝，墙上的阳光也要留住。”</blockquote>
+        <div class="hero-actions">
+          <a class="download" href="https://www.23j1633.xyz/ai-raw-colorist/ai-raw-colorist.zip" download="ai-raw-colorist.zip">下载 skill ZIP</a>
+          <a class="how" href="#install">安装说明</a>
+        </div>
+        <p class="meta">v1.0.0 <span aria-hidden="true">·</span> Python 3.10+</p>
+      </div>
+      <figure class="hero-example">
+        <div class="comparison">
+          <a class="picture-link" data-preview="檐下折线 · 原图中性显影" href="https://www.23j1633.xyz/ai-raw-colorist/images/eaves-neutral-900.jpg" aria-label="放大檐下折线原图">
+            <img src="https://www.23j1633.xyz/ai-raw-colorist/images/eaves-neutral-480.jpg" srcset="https://www.23j1633.xyz/ai-raw-colorist/images/eaves-neutral-480.jpg 480w, https://www.23j1633.xyz/ai-raw-colorist/images/eaves-neutral-900.jpg 900w" sizes="(max-width: 720px) 46vw, (max-width: 1200px) 28vw, 340px" width="480" height="730" alt="原图中天空偏暗，外墙和檐下阴影的颜色较接近" decoding="async" fetchpriority="high">
+            <span class="image-label">原图</span>
+          </a>
+          <a class="picture-link" data-preview="檐下折线 · 调色后" href="https://www.23j1633.xyz/ai-raw-colorist/images/eaves-sun-900.jpg" aria-label="放大檐下折线成片">
+            <img src="https://www.23j1633.xyz/ai-raw-colorist/images/eaves-sun-480.jpg" srcset="https://www.23j1633.xyz/ai-raw-colorist/images/eaves-sun-480.jpg 480w, https://www.23j1633.xyz/ai-raw-colorist/images/eaves-sun-900.jpg 900w" sizes="(max-width: 720px) 46vw, (max-width: 1200px) 28vw, 340px" width="480" height="732" alt="阳光照亮金色墙面，折线投影把亮面与蓝天分开" decoding="async" fetchpriority="high">
+            <span class="image-label">调色后</span>
+          </a>
+        </div>
+        <figcaption class="hero-caption"><strong>檐下折线</strong><span>深圳 · 大芬油画村</span></figcaption>
+      </figure>
+    </section>
+
+    <section id="photos" class="section wrap" aria-labelledby="photos-title">
+      <div class="section-heading"><h2 id="photos-title">实拍样片</h2><span>大芬油画村</span></div>
+      <div class="gallery">
+        <figure>
+          <a class="picture-link" href="https://www.23j1633.xyz/ai-raw-colorist/images/bougainvillea-1200.jpg" data-preview="花枝越过方格" aria-label="放大三角梅样片">
+            <img src="https://www.23j1633.xyz/ai-raw-colorist/images/bougainvillea-600.jpg" srcset="https://www.23j1633.xyz/ai-raw-colorist/images/bougainvillea-600.jpg 600w, https://www.23j1633.xyz/ai-raw-colorist/images/bougainvillea-1200.jpg 1200w" sizes="(max-width: 720px) 92vw, (max-width: 1200px) 31vw, 380px" width="600" height="402" loading="lazy" decoding="async" alt="粉色三角梅从白格窗边垂落，花缘在逆光里泛出柔光">
+          </a>
+          <figcaption><h3>花枝越过方格</h3><p>三角梅的白柔感</p></figcaption>
+        </figure>
+        <figure>
+          <a class="picture-link" href="https://www.23j1633.xyz/ai-raw-colorist/images/afternoon-shadow-1200.jpg" data-preview="斜光停处" aria-label="放大室内光影样片">
+            <img src="https://www.23j1633.xyz/ai-raw-colorist/images/afternoon-shadow-600.jpg" srcset="https://www.23j1633.xyz/ai-raw-colorist/images/afternoon-shadow-600.jpg 600w, https://www.23j1633.xyz/ai-raw-colorist/images/afternoon-shadow-1200.jpg 1200w" sizes="(max-width: 720px) 92vw, (max-width: 1200px) 31vw, 380px" width="600" height="402" loading="lazy" decoding="async" alt="一束斜阳照上室内墙面，暗处的长桌边缘仍隐约可见">
+          </a>
+          <figcaption><h3>斜光停处</h3><p>室内的明暗分界</p></figcaption>
+        </figure>
+        <figure>
+          <a class="picture-link" href="https://www.23j1633.xyz/ai-raw-colorist/images/window-seats-1200.jpg" data-preview="窗下的空位" aria-label="放大街边桌椅样片">
+            <img src="https://www.23j1633.xyz/ai-raw-colorist/images/window-seats-600.jpg" srcset="https://www.23j1633.xyz/ai-raw-colorist/images/window-seats-600.jpg 600w, https://www.23j1633.xyz/ai-raw-colorist/images/window-seats-1200.jpg 1200w" sizes="(max-width: 720px) 92vw, (max-width: 1200px) 31vw, 380px" width="600" height="402" loading="lazy" decoding="async" alt="街边空椅和盆栽靠着窗，阳光落在墙脚的桌面上">
+          </a>
+          <figcaption><h3>窗下的空位</h3><p>街边午后的暖光</p></figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="studio" class="section wrap" aria-labelledby="studio-title">
+      <div class="section-heading"><h2 id="studio-title">调色工作台</h2><span>实机截图 · 可点开放大</span></div>
+      <div class="screens">
+        <figure>
+          <a class="picture-link" href="https://www.23j1633.xyz/ai-raw-colorist/images/workbench-1800.webp" data-preview="调色工作台 · 原图、成片与评分轨迹" aria-label="放大桌面工作台截图">
+            <img src="https://www.23j1633.xyz/ai-raw-colorist/images/workbench-840.webp" srcset="https://www.23j1633.xyz/ai-raw-colorist/images/workbench-840.webp 840w, https://www.23j1633.xyz/ai-raw-colorist/images/workbench-1800.webp 1800w" sizes="(max-width: 720px) 92vw, (max-width: 1200px) 62vw, 780px" width="840" height="560" loading="lazy" decoding="async" alt="真实工作台中并排显示绿色楼房的原图和成片，右侧为参数，下方曲线从 84 分升至 85 分">
+          </a>
+          <figcaption><h3>从 84 分到 85 分</h3><p>对照原图、参数和每一轮的评分轨迹。</p></figcaption>
+        </figure>
+        <figure>
+          <a class="picture-link" href="https://www.23j1633.xyz/ai-raw-colorist/images/photographic-review-1080.webp" data-preview="独立摄影评审 · 最高分详评" aria-label="放大独立摄影评审截图">
+            <img src="https://www.23j1633.xyz/ai-raw-colorist/images/photographic-review-520.webp" srcset="https://www.23j1633.xyz/ai-raw-colorist/images/photographic-review-520.webp 520w, https://www.23j1633.xyz/ai-raw-colorist/images/photographic-review-1080.webp 1080w" sizes="(max-width: 720px) 92vw, (max-width: 1200px) 30vw, 390px" width="520" height="693" loading="lazy" decoding="async" alt="同一张楼房照片的最高分详评，列有照片简介、评分以及两张取景对照图">
+          </a>
+          <figcaption><h3>点开这张照片的详评</h3><p>查看独立评审对构图和色彩的判断。</p></figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="install" class="section install wrap" aria-labelledby="install-title">
+      <div>
+        <h2 id="install-title">安装与第一次调色</h2>
+        <a class="download" href="https://www.23j1633.xyz/ai-raw-colorist/ai-raw-colorist.zip" download="ai-raw-colorist.zip">下载 ZIP</a>
+      </div>
+      <div>
+        <ol>
+          <li>将 ZIP 中的 <code>ai-raw-colorist</code> 文件夹放进 <code>~/.codex/skills/</code>。Windows 对应 <code>%USERPROFILE%\.codex\skills\</code>。</li>
+          <li>重新打开 Codex，进入 RAW 所在目录。首次运行会下载显影依赖。自动评审需要支持看图的 Codex CLI 或视觉模型 API。</li>
+          <li>告诉它你想保留怎样的光线，例如下面这句。</li>
+        </ol>
+        <p class="example">用 $ai-raw-colorist 调色，保留阳光，让亮墙和阴影分明。每张到 85 分就停，打开前后对比。</p>
+      </div>
+    </section>
+  </main>
+  <footer class="footer wrap"><span>23J1633 · GNU GPL v3</span><div><a href="https://www.23j1633.xyz/ai-raw-colorist/SHA256SUMS.txt">SHA-256 校验</a><a href="https://github.com/23J1633/ai-raw-colorist/releases/latest/download/ai-raw-colorist.zip">GitHub 备用下载</a></div></footer>
+
+  <dialog id="viewer" aria-labelledby="viewer-title">
+    <div class="viewer-bar"><h2 id="viewer-title"></h2><button id="close-viewer" type="button" autofocus>关闭</button></div>
+    <img id="viewer-image" alt="">
+  </dialog>
+</body>
+</html>
