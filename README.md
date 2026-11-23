@@ -2,7 +2,7 @@
 
 一个给摄影师用的 Codex skill。把 RAW 文件夹和调色想法交给它，打开本地工作台比较原图与成片，最后把可编辑的 XMP 带回 Lightroom Classic。
 
-[独立下载页](https://raw-colorist-23j1633.ooakloo.chatgpt.site/) · [GitHub 直下最新版 ZIP](https://github.com/23J1633/ai-raw-colorist/releases/latest/download/ai-raw-colorist.zip) · [版本记录](https://github.com/23J1633/ai-raw-colorist/releases)
+[实拍样片与安装说明](https://www.23j1633.xyz/ai-raw-colorist/) · [官网下载 ZIP](https://www.23j1633.xyz/ai-raw-colorist/ai-raw-colorist.zip) · [GitHub 发行版](https://github.com/23J1633/ai-raw-colorist/releases)
 
 ## 安装
 
