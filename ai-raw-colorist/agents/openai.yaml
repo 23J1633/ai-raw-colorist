@@ -1,0 +1,4 @@
+interface:
+  display_name: "AI RAW 调色师"
+  short_description: "按风格调研配方给 RAW 调色，逐轮独立盲评，保存可恢复裁切与透视的 XMP"
+  default_prompt: "使用 $ai-raw-colorist 给当前文件夹的 RAW 调色，每张独立盲评达到 85 分后写入同名 XMP 并打开预览。"

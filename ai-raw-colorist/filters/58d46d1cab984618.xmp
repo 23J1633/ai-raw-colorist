@@ -1,0 +1,31 @@
+<?xml version='1.0' encoding='utf-8'?>
+<x:xmpmeta xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:x="adobe:ns:meta/">
+  <rdf:RDF>
+    <rdf:Description rdf:about="" crs:Version="18.0" crs:ProcessVersion="15.4" crs:RawFileName="" crs:HasSettings="True" crs:AlreadyApplied="False" crs:ToneCurveName2012="Custom" crs:Exposure2012="1.8" crs:Sharpness="0" crs:SharpenRadius="1" crs:PostCropVignetteAmount="0" crs:GrainAmount="0" crs:SplitToningBalance="0" crs:Contrast2012="8" crs:Highlights2012="-25" crs:Shadows2012="25" crs:Whites2012="8" crs:Blacks2012="-4" crs:Clarity2012="8" crs:Texture="5" crs:Dehaze="0" crs:Vibrance="-12" crs:Saturation="-4" crs:ParametricShadows="0" crs:ParametricDarks="0" crs:ParametricLights="0" crs:ParametricHighlights="0" crs:HueAdjustmentRed="0" crs:SaturationAdjustmentRed="0" crs:LuminanceAdjustmentRed="0" crs:HueAdjustmentOrange="0" crs:SaturationAdjustmentOrange="0" crs:LuminanceAdjustmentOrange="0" crs:HueAdjustmentYellow="0" crs:SaturationAdjustmentYellow="0" crs:LuminanceAdjustmentYellow="0" crs:HueAdjustmentGreen="0" crs:SaturationAdjustmentGreen="0" crs:LuminanceAdjustmentGreen="0" crs:HueAdjustmentAqua="0" crs:SaturationAdjustmentAqua="0" crs:LuminanceAdjustmentAqua="0" crs:HueAdjustmentBlue="0" crs:SaturationAdjustmentBlue="0" crs:LuminanceAdjustmentBlue="0" crs:HueAdjustmentPurple="0" crs:SaturationAdjustmentPurple="0" crs:LuminanceAdjustmentPurple="0" crs:HueAdjustmentMagenta="0" crs:SaturationAdjustmentMagenta="0" crs:LuminanceAdjustmentMagenta="0" crs:SplitToningShadowHue="0" crs:SplitToningShadowSaturation="0" crs:SplitToningHighlightHue="0" crs:SplitToningHighlightSaturation="0" crs:WhiteBalance="As Shot">
+      <crs:ToneCurvePV2012>
+        <rdf:Seq>
+          <rdf:li>0, 0</rdf:li>
+          <rdf:li>255, 255</rdf:li>
+        </rdf:Seq>
+      </crs:ToneCurvePV2012>
+      <crs:ToneCurvePV2012Red>
+        <rdf:Seq>
+          <rdf:li>0, 0</rdf:li>
+          <rdf:li>255, 255</rdf:li>
+        </rdf:Seq>
+      </crs:ToneCurvePV2012Red>
+      <crs:ToneCurvePV2012Green>
+        <rdf:Seq>
+          <rdf:li>0, 0</rdf:li>
+          <rdf:li>255, 255</rdf:li>
+        </rdf:Seq>
+      </crs:ToneCurvePV2012Green>
+      <crs:ToneCurvePV2012Blue>
+        <rdf:Seq>
+          <rdf:li>0, 0</rdf:li>
+          <rdf:li>255, 255</rdf:li>
+        </rdf:Seq>
+      </crs:ToneCurvePV2012Blue>
+    </rdf:Description>
+  </rdf:RDF>
+</x:xmpmeta>

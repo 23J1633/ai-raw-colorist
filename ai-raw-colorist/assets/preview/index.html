@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="colorist-token" content="__TOKEN__">
+  <title>RAW Studio · 修改照片</title><link rel="icon" type="image/svg+xml" href="/raw-studio.svg?v=iris"><link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="identity"><span class="app-icon" aria-hidden="true"></span><strong>RAW Studio</strong></div>
+    <div class="collection-title"><span class="draw-icon folder-icon" aria-hidden="true"></span><span id="title">当前照片集</span></div>
+    <div class="project-state"><span id="project-count"></span><progress id="project-progress" aria-label="全组定稿进度" value="0" max="1"></progress></div>
+    <nav class="modules" aria-label="工作区"><button id="library-mode" title="图库 (G)"><i class="draw-icon grid-icon"></i>图库</button><button id="develop-mode" class="active" title="修改照片 (D)"><i class="draw-icon develop-icon"></i>修改照片</button></nav>
+    <button id="toggle-panels" class="icon-button" title="显示或隐藏侧栏 (Shift+Tab)" aria-label="显示或隐藏侧栏"><i class="draw-icon panels-icon"></i></button>
+  </header>
+  <main id="workbench">
+    <aside class="left-panel">
+      <details class="panel navigator-panel" open><summary>导航器 <span class="summary-meta" id="zoom-label">适合</span></summary><div class="navigator"><img id="navigator" alt="当前照片导航预览"></div><div class="navigator-controls"><button data-zoom="fit" class="active">适合</button><button data-zoom="1">100%</button><button data-zoom="2">200%</button></div></details>
+      <details class="panel" open><summary>预设 <button id="save-filter" class="summary-action" title="将当前参数保存为滤镜" aria-label="新建滤镜">＋</button></summary><div class="preset-section"><div class="section-caption">用户预设 <span id="preset-count">0</span></div><div id="preset-list"></div><p id="preset-empty" class="empty-note">将满意的调色存为预设，下次一键使用。</p><select id="presets" aria-label="选择已保存滤镜"><option value="">选择预设</option></select><div class="preset-actions"><label><input id="apply-all" type="checkbox">应用到全部照片</label><button id="apply-filter">应用</button></div><button id="save-filter-wide" class="quiet-button">＋ 保存当前调色为预设</button></div></details>
+      <details class="panel history-panel" open><summary>历史记录 <span id="history-count" class="summary-meta"></span></summary><div id="history-list"></div></details>
+      <details class="panel"><summary>调色要求</summary><p id="intent" class="intent"></p></details>
+      <div class="left-bottom"><button id="export-all">写入源目录 XMP</button><span id="photo-count"></span></div>
+    </aside>
+    <section class="center-panel">
+      <div class="photo-info"><div class="photo-heading"><strong id="work-title">正在载入照片</strong><div class="photo-meta"><span id="photo-name">—</span><span class="info-dot">·</span><span id="subtitle"></span></div></div><button id="back-current" hidden>返回当前版本</button><span id="status" class="status-badge">准备中</span></div>
+      <div class="library-heading"><div><span class="kicker">照片集</span><h1>图库</h1></div><span id="gallery-count"></span></div>
+      <div id="stage" class="stage side">
+        <figure id="before-panel"><figcaption><i></i>原图</figcaption><div class="photo-viewport"><img id="before" alt="原始 RAW 中性显影" draggable="false"></div></figure>
+        <figure id="after-panel"><figcaption><i></i>调色后 <span id="version-text"></span></figcaption><div class="photo-viewport"><img id="after" alt="调色后的照片" draggable="false"></div></figure>
+        <div id="wipe-divider" aria-hidden="true"></div><div class="wipe-rail" aria-hidden="true"></div>
+        <input id="wipe" type="range" min="0" max="100" step="1" value="50" aria-label="前后对比分界位置">
+      </div>
+      <div id="library-grid" hidden></div>
+      <div class="image-toolbar">
+        <div class="view-buttons" role="group" aria-label="照片排列方式"><button data-layout="single" title="单张查看 (D)" aria-label="单张查看"><i class="draw-icon layout-single"></i></button><button data-layout="side" class="active" title="左右对比 (Y)" aria-label="左右对比"><i class="draw-icon layout-side"></i></button><button data-layout="stack" title="上下对比" aria-label="上下对比"><i class="draw-icon layout-stack"></i></button><button data-layout="wipe" title="滑动对比" aria-label="滑动对比"><i class="draw-icon layout-wipe"></i></button></div>
+        <button id="swap" class="icon-button" title="交换修改前后位置" aria-label="交换位置">⇄</button><span class="tool-separator"></span><label class="zoom-control">缩放 <select id="zoom-select" aria-label="缩放比例"><option value="fit">适合</option><option value="1">100%</option><option value="2">200%</option></select></label><span class="toolbar-spacer"></span><a id="view-photo" target="_blank" rel="noopener noreferrer">查看大图 ↗</a><button id="export-compact">写入源目录 XMP</button>
+      </div>
+      <section class="assessment" aria-label="独立摄影评分">
+        <div id="score-summary" class="score-summary"><span id="score-label">AI 评分</span><div class="score-value"><strong id="score-number">—</strong><span id="score-scale"></span></div><span id="score-state"></span></div>
+        <div class="trend-panel"><div class="trend-heading"><h2>评分轨迹</h2><span id="round-count"></span><div class="trend-target"><i></i><span id="target-label"></span></div></div><div id="trend-scroll"><div id="score-plot"></div></div></div>
+        <div class="review-line"><span id="review" aria-live="polite"></span><button id="open-best" disabled>最高分详评</button><button id="open-report" hidden>本轮评语</button><button id="request-review">送独立评审</button></div>
+      </section>
+    </section>
+    <aside class="right-panel">
+      <details class="panel histogram-panel" open><summary>直方图 <span class="summary-meta">RGB</span></summary><div class="histogram-wrap"><canvas id="histogram" width="540" height="160" aria-label="当前图像 RGB 直方图"></canvas></div><div class="histogram-meta"><span id="shadow-stat">暗部 —</span><span>sRGB</span><span id="highlight-stat">高光 —</span></div></details>
+      <div class="editing-status"><span class="live-dot"></span><span id="live-status" role="status">实时预览已开启</span><span id="param-count"></span><button id="manual-adjust" hidden>开始手动调整</button></div>
+      <div id="parameters"></div>
+      <div class="develop-actions"><button id="undo" title="撤销到上一版 (Ctrl+Z)">撤销</button><button id="reset">重置</button></div>
+      <p class="engine-note">LibRaw 显影 · XMP 可用于 Lightroom<br>不同引擎的显影效果会有差异。</p>
+    </aside>
+  </main>
+  <footer class="filmstrip-panel"><div class="filmbar"><div class="film-navigation"><span class="draw-icon strip-icon"></span><strong>胶片栏</strong><span id="selection-info"></span></div><div class="film-pager"><button id="previous" aria-label="上一张">‹</button><button id="next" aria-label="下一张">›</button></div></div><div id="filmstrip" role="group" aria-label="照片缩略图"></div></footer>
+  <dialog id="filter-dialog"><form method="dialog"><h2>新建调色预设</h2><p>保存在 skill 中，之后可一键应用。</p><label>预设名称<input id="filter-name" maxlength="100" required placeholder="例如：雨后青橙"></label><label>风格说明<textarea id="filter-description" rows="3" placeholder="适用场景与色彩特点"></textarea></label><div class="dialog-actions"><button value="cancel" formnovalidate>取消</button><button id="confirm-save" value="save">保存预设</button></div></form></dialog>
+  <dialog id="report-dialog" aria-labelledby="report-heading">
+    <div class="report-bar"><h2 id="report-heading">独立摄影评审</h2><button id="close-report" aria-label="关闭评审报告">关闭</button></div>
+    <article id="report-content"></article>
+  </dialog>
+  <div id="toast" role="status" hidden></div><div id="busy" hidden><span></span><p>正在处理照片…</p></div>
+  <script src="/app.js"></script>
+</body></html>

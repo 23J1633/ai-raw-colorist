@@ -1,0 +1,7 @@
+numpy>=2.0,<3
+Pillow>=11,<13
+rawpy>=0.24,<0.28
+requests>=2.32,<3
+filelock>=3.13,<5
+yt-dlp>=2026.3.17
+imageio-ffmpeg>=0.6,<0.7

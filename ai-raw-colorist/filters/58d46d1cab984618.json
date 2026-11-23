@@ -1,0 +1,100 @@
+{
+  "id": "58d46d1cab984618",
+  "name": "自然通透·花卉",
+  "description": "由 NEF 实际渲染复核保存：提亮偏暗花卉，轻度降低饱和度，保留花瓣与绿叶层次。含 +1.8 EV 曝光，换片后需重新复核。",
+  "created_at": "2026-10-21T02:07:52.296574+00:00",
+  "engine": "LibRaw + colorist-sRGB-v1 (Adobe-compatible parameters; approximate Adobe appearance)",
+  "parameters": {
+    "Exposure2012": 1.8,
+    "Temperature": 6500,
+    "Tint": 0,
+    "Sharpness": 0.0,
+    "SharpenRadius": 1.0,
+    "PostCropVignetteAmount": 0.0,
+    "GrainAmount": 0.0,
+    "SplitToningBalance": 0.0,
+    "Contrast2012": 8.0,
+    "Highlights2012": -25.0,
+    "Shadows2012": 25.0,
+    "Whites2012": 8.0,
+    "Blacks2012": -4.0,
+    "Clarity2012": 8.0,
+    "Texture": 5.0,
+    "Dehaze": 0.0,
+    "Vibrance": -12.0,
+    "Saturation": -4.0,
+    "ParametricShadows": 0.0,
+    "ParametricDarks": 0.0,
+    "ParametricLights": 0.0,
+    "ParametricHighlights": 0.0,
+    "HueAdjustmentRed": 0.0,
+    "SaturationAdjustmentRed": 0.0,
+    "LuminanceAdjustmentRed": 0.0,
+    "HueAdjustmentOrange": 0.0,
+    "SaturationAdjustmentOrange": 0.0,
+    "LuminanceAdjustmentOrange": 0.0,
+    "HueAdjustmentYellow": 0.0,
+    "SaturationAdjustmentYellow": 0.0,
+    "LuminanceAdjustmentYellow": 0.0,
+    "HueAdjustmentGreen": 0.0,
+    "SaturationAdjustmentGreen": 0.0,
+    "LuminanceAdjustmentGreen": 0.0,
+    "HueAdjustmentAqua": 0.0,
+    "SaturationAdjustmentAqua": 0.0,
+    "LuminanceAdjustmentAqua": 0.0,
+    "HueAdjustmentBlue": 0.0,
+    "SaturationAdjustmentBlue": 0.0,
+    "LuminanceAdjustmentBlue": 0.0,
+    "HueAdjustmentPurple": 0.0,
+    "SaturationAdjustmentPurple": 0.0,
+    "LuminanceAdjustmentPurple": 0.0,
+    "HueAdjustmentMagenta": 0.0,
+    "SaturationAdjustmentMagenta": 0.0,
+    "LuminanceAdjustmentMagenta": 0.0,
+    "SplitToningShadowHue": 0.0,
+    "SplitToningShadowSaturation": 0.0,
+    "SplitToningHighlightHue": 0.0,
+    "SplitToningHighlightSaturation": 0.0,
+    "WhiteBalance": "As Shot",
+    "ToneCurvePV2012": [
+      [
+        0.0,
+        0.0
+      ],
+      [
+        255.0,
+        255.0
+      ]
+    ],
+    "ToneCurvePV2012Red": [
+      [
+        0.0,
+        0.0
+      ],
+      [
+        255.0,
+        255.0
+      ]
+    ],
+    "ToneCurvePV2012Green": [
+      [
+        0.0,
+        0.0
+      ],
+      [
+        255.0,
+        255.0
+      ]
+    ],
+    "ToneCurvePV2012Blue": [
+      [
+        0.0,
+        0.0
+      ],
+      [
+        255.0,
+        255.0
+      ]
+    ]
+  }
+}
