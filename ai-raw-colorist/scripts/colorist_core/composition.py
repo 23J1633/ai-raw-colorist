@@ -86,7 +86,8 @@ def recover(folder, identifier, version, decision):
     if photo['current'] != version['index']:
         raise ValueError('当前版本已改变，不覆盖其他编辑。')
     settings = restore_settings(photo, version, decision)
-    previous = next((v for v in reversed(photo['versions'][photo.get('edit_start', 0):]) if validate(v['parameters']) == validate(settings)), None)
+    previous = next((v for v in reversed(photo['versions'][photo.get('edit_start', 0):])
+                     if jobs.independent_review(v, job) and validate(v['parameters']) == validate(settings)), None)
     if previous is not None:
         jobs.select_version(folder, identifier, previous['index'], expected_parent=version['index'])
         result = previous

@@ -2,6 +2,8 @@
 import math
 from pathlib import Path
 import xml.etree.ElementTree as ET
+from xml.dom import Node, minidom
+from xml.parsers.expat import ExpatError
 from .common import atomic_write
 from .geometry import (CROP_EDGES, GEOMETRY_DEFAULTS, GEOMETRY_KEYS, GEOMETRY_RANGES,
                        decode_crop, encode_crop, geometry_active)
@@ -11,6 +13,50 @@ CRS = 'http://ns.adobe.com/camera-raw-settings/1.0/'
 RDF = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#'
 X = 'adobe:ns:meta/'
 TIFF = 'http://ns.adobe.com/tiff/1.0/'
+
+
+def retain_metadata(previous, settings, *, backed_up=False):
+    """Carry non-develop RDF properties, including structured keywords, into the final sidecar."""
+    if not previous or previous == settings:
+        return settings
+    try:
+        old = minidom.parseString(previous)
+    except ExpatError as error:
+        if backed_up:
+            return settings
+        raise ValueError('已有 XMP 无法解析，已保留原文件。') from error
+    result = minidom.parseString(settings)
+    target = result.getElementsByTagNameNS(RDF,'RDF')[0]
+    added = False
+    for rdf in old.getElementsByTagNameNS(RDF,'RDF'):
+        for desc in rdf.childNodes:
+            if desc.nodeType != Node.ELEMENT_NODE or (desc.namespaceURI,desc.localName) != (RDF,'Description'):
+                continue
+            copy = result.importNode(desc, deep=True)
+            meaningful = False
+            for attr in list(copy.attributes.values()):
+                if attr.namespaceURI == CRS or (attr.namespaceURI == TIFF and attr.localName in {'Orientation','ImageWidth','ImageLength'}):
+                    copy.removeAttributeNode(attr)
+                elif attr.namespaceURI not in {RDF,'http://www.w3.org/2000/xmlns/'}:
+                    meaningful = True
+            for child in list(copy.childNodes):
+                if child.nodeType != Node.ELEMENT_NODE:
+                    continue
+                if child.namespaceURI == CRS or (child.namespaceURI == TIFF and child.localName in {'Orientation','ImageWidth','ImageLength'}):
+                    copy.removeChild(child)
+                else:
+                    meaningful = True
+            if not meaningful:
+                continue
+            ancestor = desc.parentNode
+            while ancestor and ancestor.nodeType == Node.ELEMENT_NODE:
+                for attr in ancestor.attributes.values():
+                    if attr.namespaceURI == 'http://www.w3.org/2000/xmlns/' and not copy.hasAttribute(attr.name):
+                        copy.setAttributeNS(attr.namespaceURI,attr.name,attr.value)
+                ancestor = ancestor.parentNode
+            target.appendChild(copy)
+            added = True
+    return result.toxml(encoding='utf-8') if added else settings
 for prefix, namespace in [('x', X), ('rdf', RDF), ('crs', CRS), ('tiff', TIFF)]:
     ET.register_namespace(prefix, namespace)
 

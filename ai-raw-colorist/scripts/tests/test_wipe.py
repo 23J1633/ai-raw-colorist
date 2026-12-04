@@ -56,7 +56,11 @@ class WipeTests(unittest.TestCase):
             posts = []
             page.on('request', lambda request: posts.append(request.url) if request.method=='POST' else None)
             try:
-                page.goto(endpoint['url'])
+                page.goto(endpoint['url'] + '/#view=library')
+                page.wait_for_selector('#library-grid .library-card')
+                self.assertEqual(page.locator('#library-grid .library-card').count(), len(items))
+                page.evaluate("name => { location.hash = 'photo=' + encodeURIComponent(name) + '&view=wipe'; }", items[0]['name'])
+                page.wait_for_selector('#stage.wipe-ready')
                 page.locator('button[data-layout="wipe"]').click()
                 page.wait_for_selector('#stage.wipe-ready')
                 slider = page.locator('#wipe')

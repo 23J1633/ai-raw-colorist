@@ -9,7 +9,7 @@ import tempfile
 import numpy as np
 from PIL import Image, ImageDraw, ImageEnhance
 
-from .common import digest, inside, job_location, read_json, write_json
+from .common import digest, inside, job_location, read_json, source_path, write_json
 from .geometry import GEOMETRY_DEFAULTS, geometry_active, mask_frame
 from .local_masks import reframe_masks
 from .render import render, sidecar_geometry
@@ -99,14 +99,14 @@ def reference_images(folder, item, version):
     # The jobs module also uses this function from its editing workflow.
     from .jobs import check_version
 
-    raw = Path(item['raw']).resolve()
+    raw = source_path(folder, item).resolve()
     folder = job_location(folder, [raw])
     raw_hash = item['raw_sha256']
 
     def verify_sources():
         check_version(folder, version)
         if digest(raw) != raw_hash:
-            raise ValueError(f'{raw.name} 的 RAW 已变化，请重新准备任务。')
+            raise ValueError(f"{item['name']} 的调色原图已变化，请重新准备任务。")
 
     verify_sources()
     sources = (raw_hash, version['xmp_sha256'], version['image_sha256'])
@@ -141,10 +141,17 @@ def reference_images(folder, item, version):
         if full_frame:
             # The area outside the crop must use the same RAW engine as the candidate.
             shutil.copyfile(inside(folder, full_frame['image']), staging / 'full.jpg')
+        elif not geometry_active(settings):
+            with Image.open(inside(folder, version['image'])) as image:
+                if max(image.size) <= 1200:
+                    shutil.copyfile(inside(folder, version['image']), staging / 'full.jpg')
+                else:
+                    image.thumbnail((1200, 1200), Image.Resampling.LANCZOS)
+                    image.save(staging / 'full.jpg', quality=94, subsampling=0, icc_profile=image.info.get('icc_profile'))
         else:
             sidecar = staging / 'full.xmp'
             write_xmp(sidecar, full, raw.name, **frame)
-            render(raw, sidecar, staging / 'full.jpg', edge=1200)
+            render(raw, sidecar, staging / 'full.jpg', edge=1200, cached=True)
         _compose_review(staging / 'full.jpg', inside(folder, version['image']), staging / 'outline.jpg',
                         mapping, corners)
         verify_sources()

@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
 const token = document.querySelector('meta[name="colorist-token"]').content;
-let state, currentId, layout = 'side', swapped = false, busy = false, revision = '';
+let state, currentId, layout = 'side', swapped = false, busy = false, revision = '', refreshing = false;
 let inspectedIndex = null, trendOwner = null, manualAnchor = null;
 let liveFraming = null, wipeBounds = null, wipePointer = null;
 let changes = {}, sequence = 0, committedSequence = 0, displayedSequence = 0, lastEdit = 0;
@@ -19,6 +19,7 @@ for (const [color,[label]] of Object.entries(colors)) for (const kind of ['Hue',
 function element(tag, text, className) { const el = document.createElement(tag); if (text !== undefined) el.textContent = text; if (className) el.className = className; return el; }
 function toast(text) { $('toast').textContent = text; $('toast').hidden = false; clearTimeout(toast.timer); toast.timer = setTimeout(() => $('toast').hidden = true, 4000); }
 function file(path) { return '/file/' + path.split('/').map(encodeURIComponent).join('/'); }
+function thumbnail(path) { return file(path) + '?thumb=1'; }
 function item() { return state?.job.items.find(photo => photo.id === currentId) || state?.job.items[0]; }
 function version() { const photo = item(); return photo?.current == null ? null : photo.versions[photo.current]; }
 function displayVersion() { return inspectedIndex == null ? version() : item()?.versions.find(v => v.index === inspectedIndex) || version(); }
@@ -32,9 +33,13 @@ function manualEditing() {
   return Boolean(frozen && manualAnchor?.id === currentId && manualAnchor.index === frozen.index && manualAnchor.hash === frozen.image_sha256);
 }
 function manualRequest() {
-  return manualEditing() ? {manual:true, expected_version:manualAnchor.index, expected_hash:manualAnchor.hash} : {};
+  const current = version();
+  return {manual:manualEditing(), expected_version:current?.index, expected_hash:current?.image_sha256};
 }
-function editingLocked() { return viewOnly() || (Boolean(frozenVersion(item())) && !manualEditing()); }
+function editingLocked() {
+  const photo = item();
+  return viewOnly() || (frozenVersion(photo) ? !manualEditing() : Boolean(photo?.iteration_stop || photo?.status === 'needs_review' && version()));
+}
 function trajectory(photo) {
   const frozen = frozenVersion(photo);
   const start = Number.isInteger(photo.edit_start) ? photo.edit_start : 0;
@@ -102,7 +107,7 @@ function scoreFor(photo) {
   const review = current?.review;
   if (approved(photo)) {
     const delivery = (state.job.deliveries || []).find(entry => entry.id === photo.id && entry.version === current.index && entry.score === review?.score);
-    const detail = delivery?.external_changes_preserved ? '保留了外部修改的 XMP' : delivery ? '已写入 XMP' : '已达标';
+    const detail = delivery?.external_changes_preserved ? '已保留外部修改' : delivery?.kind === 'image' ? '已写回原图' : delivery ? '已写入 XMP' : '已达标';
     return {v:current, score:review?.score, scale:100, kind:'final', label:'定稿评分', detail};
   }
   if (!Number.isFinite(review?.score)) {
@@ -111,6 +116,8 @@ function scoreFor(photo) {
                           kind:'awaiting', label:'上轮评分', detail:'当前待评'};
     return {v:current, kind:'pending', label:'当前评分', detail:'待评审'};
   }
+  if (photo.iteration_stop)
+    return {v:current, score:review.score, scale:100, kind:'in-progress', label:'本周期最高分', detail:'迭代已停止'};
   if (review.scale !== 100) return {v:current, score:review.score, scale:10, kind:'legacy', label:'旧版评分', detail:'旧十分制'};
   if (!currentAssessment(current,photo))
     return {v:current, score:review.score, scale:100, kind:'outdated', label:'旧评得分', detail:needsFramingReview(current) ? '待取景复评' : '待重新评审'};
@@ -229,9 +236,11 @@ function inspectVersion(index) {
   inspectedIndex = index === item().current ? null : index;
   draw();
 }
-function serverRevision(next) { return next.job.updated_at + '/' + (next.reviews?.revision ?? 0); }
+function serverRevision(next) { return next.revision ?? next.job.updated_at + '/' + (next.reviews?.revision ?? 0); }
 async function api(path, data) {
-  const response = await fetch('/api/' + path, {method: data ? 'POST' : 'GET', headers: {'X-Colorist-Token': token, 'Content-Type': 'application/json'}, body: data ? JSON.stringify(data) : undefined});
+  const response = await fetch('/api/' + path, {method: data ? 'POST' : 'GET', headers: {'X-Colorist-Token': token, 'Content-Type': 'application/json'}, body: data ? JSON.stringify(data) : undefined,
+    signal: data ? undefined : AbortSignal.timeout(8000)});
+  if (response.status === 204) return null;
   const value = await response.json();
   if (!response.ok) throw Error(value.error || '操作失败');
   return value;
@@ -244,10 +253,10 @@ function updateActions() {
   if (!state) return;
   const pending = dirty() || !!commitPromise || invalidInputs.size > 0 || busy || !$('after').complete || !$('after').naturalWidth;
   const task = reviewTask();
-  const locked = editingLocked();
+  const locked = editingLocked() || Boolean(commitPromise);
   $('parameters').querySelectorAll('input, select, textarea, #reset-geometry').forEach(control => control.disabled = locked);
   $('parameters').querySelectorAll('.curve-preview').forEach(control => control.style.pointerEvents = locked ? 'none' : '');
-  $('request-review').disabled = locked || pending || !version() || currentAssessment() || ['queued','running'].includes(task?.status);
+  $('request-review').disabled = viewOnly() || pending || !version() || item().iteration_stop || currentAssessment() || ['queued','running'].includes(task?.status);
   $('open-report').disabled = !displayVersion()?.review;
   const best = bestReview(item());
   $('open-best').disabled = !best;
@@ -303,7 +312,7 @@ async function requestPreview() {
   previewBusy = true;
   const requestedSequence = sequence, photoId = currentId, parameters = {...changes};
   try {
-    const response = await fetch('/api/preview', {method: 'POST', headers: {'X-Colorist-Token': token, 'Content-Type': 'application/json'}, body: JSON.stringify({id: photoId, parameters})});
+    const response = await fetch('/api/preview', {method: 'POST', headers: {'X-Colorist-Token': token, 'Content-Type': 'application/json'}, body: JSON.stringify({id: photoId, parameters}), signal: AbortSignal.timeout(12000)});
     if (!response.ok) throw Error((await response.json()).error || '实时预览失败');
     const blob = await response.blob();
     if (photoId === currentId && requestedSequence > committedSequence && requestedSequence > displayedSequence) {
@@ -320,7 +329,8 @@ async function requestPreview() {
       if (previous) URL.revokeObjectURL(previous);
     }
   } catch (error) {
-    if (photoId === currentId && requestedSequence === sequence && dirty()) throw error;
+    if (photoId === currentId && requestedSequence === sequence && dirty())
+      liveStatus('实时预览暂不可用，正在保存参数…', 'working');
   } finally {
     previewBusy = false;
     if (requestedSequence !== sequence && dirty() && !liveFailed) requestPreview().catch(reportLiveError);
@@ -344,9 +354,10 @@ async function commitEdits(force = false) {
       changes = {};
       committedSequence = requestedSequence;
       draw(true);
-      liveStatus('已自动保存');
+      if (item().status !== 'needs_review') liveStatus('已自动保存');
     }
   })();
+  updateActions();
   try { await commitPromise; }
   catch (error) { liveFailed = true; throw error; }
   finally {
@@ -369,8 +380,12 @@ async function flushEdits() {
   if (dirty()) throw Error('参数尚未保存，请稍候再试。');
 }
 async function refresh(force = false) {
-  if (!force && (busy || dirty() || commitPromise || invalidInputs.size)) return;
-  const next = await api('job');
+  if (!force && (refreshing || document.hidden || busy || dirty() || commitPromise || invalidInputs.size)) return;
+  refreshing = true;
+  let next;
+  try { next = await api(!force && revision ? 'job?since=' + encodeURIComponent(revision) : 'job'); }
+  finally { refreshing = false; }
+  if (!next) return;
   if (!force && (busy || dirty() || commitPromise || invalidInputs.size || serverRevision(next) === revision)) return;
   const sameVersion = state && state.job.items.find(photo => photo.id === currentId)?.current ===
                                next.job.items.find(photo => photo.id === currentId)?.current;
@@ -380,7 +395,7 @@ async function refresh(force = false) {
     const entry = new URLSearchParams(location.hash.slice(1));
     const named = entry.get('photo');
     currentId = state.job.items.find(photo => photo.id === named || photo.name === named)?.id || state.job.items[0]?.id;
-    if (entry.get('view') === 'wipe') setLayout('wipe');
+    showEntryView(entry.get('view'));
   }
   draw(!force && sameVersion);
 }
@@ -413,6 +428,23 @@ async function selectPhoto(id) {
     draw();
   } catch (error) { toast(error.message); }
 }
+function showEntryView(view) {
+  if (view === 'library') setModule('library');
+  if (view === 'wipe') {
+    setModule('develop');
+    setLayout('wipe');
+  }
+}
+window.addEventListener('hashchange', async () => {
+  if (!state || busy) return;
+  const entry = new URLSearchParams(location.hash.slice(1));
+  const selected = state.job.items.find(photo => photo.id === entry.get('photo') || photo.name === entry.get('photo'));
+  if (selected) {
+    await selectPhoto(selected.id);
+    if (currentId !== selected.id) return;
+  }
+  showEntryView(entry.get('view'));
+});
 function draw(preserveControls = false) {
   const photo = item();
   if (!photo) return;
@@ -442,12 +474,17 @@ function draw(preserveControls = false) {
   if (inspectedIndex != null) liveStatus('正在查看历史版本');
   else if (frozenVersion(photo)) liveStatus(manualEditing() ? '手动调整已开启' : '定稿版本已锁定');
   else if (state.read_only) liveStatus('只读预览');
+  else if (photo.iteration_stop) liveStatus(photo.iteration_stop);
+  else if (photo.status === 'needs_review' && version()) liveStatus('本版评审完成后可继续调整');
   else if (!dirty() && !commitPromise) liveStatus('实时预览已开启');
   if (previewURL) { URL.revokeObjectURL(previewURL); previewURL = null; }
   drawReview();
   $('view-photo').hidden = !v;
   if (v) $('view-photo').href = file(v.image);
   $('photo-count').textContent = state.job.items.length + ' 张照片';
+  const rasterCount = state.job.items.filter(photo => photo.source_backup).length;
+  const exportLabel = rasterCount === count ? '写回原图' : rasterCount ? '交付照片与 XMP' : '写入源目录 XMP';
+  $('export-all').textContent = $('export-compact').textContent = exportLabel;
   $('selection-info').textContent = String(state.job.items.indexOf(photo) + 1).padStart(2,'0') + ' / ' + count + ' 张';
   drawFilmstrip();
   drawHistory();
@@ -466,6 +503,10 @@ function drawReview() {
     tone = 'history';
     message = [versionLabel(v), review ? scoreText(review) : '待评审',
                framingChange(v) || (review && needsFramingReview(v) ? '取景旧评' : '')].filter(Boolean).join(' · ');
+  } else if (photo.iteration_stop) {
+    label = '迭代已停止';
+    message = photo.iteration_stop;
+    tone = 'in-progress';
   } else if (currentAssessment()) {
     label = approved(photo) ? '评审达标' : result.change ? '需' + result.change : review.score < targetScore() ? '待达标' : '待调整';
     tone = approved(photo) ? 'final' : 'in-progress';
@@ -491,7 +532,7 @@ function drawReview() {
   $('score-summary').className = 'score-summary ' + result.kind;
   $('score-state').textContent = (result.v ? versionLabel(result.v) + ' · ' : '') + result.detail;
   $('target-label').textContent = '目标 ' + targetScore();
-  $('round-count').textContent = trajectory(photo).length + ' 轮';
+  $('round-count').textContent = (photo.reviewed_rounds ?? trajectory(photo).length) + ' 轮已评';
   chart.replaceChildren(scoreChart(photo));
   trendOwner = currentId;
   if (scroll != null) $('trend-scroll').scrollLeft = scroll;
@@ -506,7 +547,7 @@ function drawReview() {
   $('review').textContent = message;
   $('review').title = target + ' · ' + message;
   $('open-report').hidden = !review;
-  $('request-review').hidden = Boolean(currentAssessment()) || viewOnly();
+  $('request-review').hidden = Boolean(currentAssessment() || photo.iteration_stop) || viewOnly();
   $('request-review').textContent = task?.status === 'failed' ? '重试独立评审' : '送独立评审';
 }
 function framingReport(v) {
@@ -605,7 +646,8 @@ function drawFilmstrip() {
       button.setAttribute('aria-label', button.title);
       button.setAttribute('aria-current', photo.id === currentId ? 'true' : 'false');
       const image = element('img');
-      image.src = file(result.v?.image || photo.original);
+      image.loading = 'lazy';
+      image.src = thumbnail(result.v?.image || photo.original);
       image.alt = '';
       const score = element('span', undefined, 'thumb-score ' + result.kind);
       const qualifier = result.kind === 'awaiting' ? '上轮 ' : result.kind === 'outdated' ? '旧评 ' : result.change ? '待调 ' : '';
@@ -672,7 +714,10 @@ function applyFilter(identifier) {
   if (editingLocked()) return;
   if (!identifier) return toast('请选择预设。');
   const all = $('apply-all').checked;
-  action(() => api('filter/apply', {id: currentId, filter: identifier, all, ...(all ? {} : manualRequest())}), '预设处理完成');
+  action(async () => {
+    const result = await api('filter/apply', {id: currentId, filter: identifier, all, ...(all ? {} : manualRequest())});
+    toast(`已应用 ${result.applied} 张${result.skipped.length ? '，待评或已停止 ' + result.skipped.length + ' 张' : ''}`);
+  });
 }
 function drawLibrary() {
   if ($('library-grid').hidden) return;
@@ -688,13 +733,13 @@ function drawLibrary() {
     button.dataset.photo = photo.id;
     button.title = photo.name + ' · 单击选择，双击进入修改照片';
     const image = element('img');
-    image.src = file(v?.image || photo.original);
     image.alt = ''; image.loading = 'lazy';
+    image.src = thumbnail(v?.image || photo.original);
     const summary = element('div', undefined, 'card-summary'), description = element('span', undefined, 'card-info');
     const title = (v?.review?.report?.title || result.scored?.review?.report?.title)?.replace(/^《(.*)》$/, '$1');
     description.append(element('strong', title || photo.name.replace(/\.[^.]+$/,'')), element('small', photo.name));
     const score = element('span', undefined, 'card-score ' + result.kind);
-    const tag = {legacy:'旧 /10', final:'定稿', pending:'待评', outdated:'待复评', awaiting:result.scale === 10 ? '上轮 /10' : '上轮', 'in-progress':result.change || '阶段'};
+    const tag = {legacy:'旧 /10', final:'定稿', pending:'待评', outdated:'待复评', awaiting:result.scale === 10 ? '上轮 /10' : '上轮', 'in-progress':photo.status === 'iteration_stopped' ? '本轮最高' : result.change || '阶段'};
     score.append(element('b', result.score == null ? '—' : String(result.score)), element('small', tag[result.kind]));
     summary.append(description,score);
     const spark = scoreChart(photo, true), foot = element('span', undefined, 'card-foot');
@@ -1090,8 +1135,9 @@ $('back-current').onclick=()=>{inspectedIndex=null;draw();};
 $('close-report').onclick=()=>$('report-dialog').close();
 $('export-all').onclick=$('export-compact').onclick=()=>action(async () => {
   const deliveries = await api('finalize', {});
+  if (deliveries.redirect) { location.assign(deliveries.redirect); return; }
   const preserved = deliveries.filter(entry => entry.external_changes_preserved).length;
-  toast(preserved ? `交付完成，保留了 ${preserved} 张照片的外部 XMP 修改` : '已将 XMP 写入每张 RAW 的源目录');
+  toast(preserved ? `交付完成，保留了 ${preserved} 张照片的外部修改` : '已交付 ' + deliveries.length + ' 张照片');
 });
 $('view-photo').onclick=event=>{if($('view-photo').getAttribute('aria-disabled')==='true')event.preventDefault();};
 function saveDialog(event) {event?.preventDefault();event?.stopPropagation();if(!$('save-filter').disabled)$('filter-dialog').showModal();}

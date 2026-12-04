@@ -7,15 +7,17 @@ import json
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 import numpy as np
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from colorist_core import ai, jobs, media, render, xmp
+from colorist_core import ai, isolated, jobs, media, render, xmp
 from colorist_core.common import digest, discover, inside, read_json, write_json
 
 
@@ -51,9 +53,9 @@ class CoreTests(unittest.TestCase):
         sub.mkdir()
         (sub / 'two.CR3').touch()
         with working_directory(self.root):
-            self.assertEqual(discover(), [self.root / 'one.NEF'])
-            self.assertEqual(discover(['one.jpg']), [self.root / 'one.NEF'])
-            self.assertEqual(len(discover(recursive=True)), 2)
+            self.assertEqual(set(discover()), {self.root / 'one.NEF', self.root / 'one.jpg'})
+            self.assertEqual(discover(['one.jpg']), [self.root / 'one.jpg'])
+            self.assertEqual(len(discover(recursive=True)), 3)
         with self.assertRaises(FileNotFoundError):
             discover([self.root / 'absent.jpg'])
 
@@ -106,6 +108,122 @@ class CoreTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             inside(self.root, '../outside.json')
 
+    def test_cancelled_worker_exits_with_its_process(self):
+        cancel = threading.Event()
+        launched = []
+        popen = subprocess.Popen
+
+        def launch(command, *args, **kwargs):
+            if command[0] != 'test-codex':
+                return popen(command, *args, **kwargs)
+            process = popen([sys.executable, '-c', 'import time; time.sleep(60)'], *args, **kwargs)
+            launched.append(process)
+            cancel.set()
+            return process
+
+        with patch.object(isolated.shutil, 'which', return_value='test-codex'), patch.object(subprocess, 'Popen', side_effect=launch):
+            with self.assertRaises(RuntimeError):
+                isolated.run_agent('Check this photo', cancel=cancel, timeout=1)
+        self.assertEqual(len(launched), 1)
+        self.assertIsNotNone(launched[0].poll())
+
+
+class RasterAndIterationTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(prefix='colorist-raster-tests-')
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+
+    def prepare_raster(self, **policy):
+        sources = self.root / 'sources'
+        sources.mkdir()
+        source = sources / 'source.jpg'
+        Image.new('RGB', (96, 64), (65, 90, 135)).save(source)
+        folder, job = jobs.prepare([source], self.root / 'job', edge=40, **policy)
+        return source, folder, job['items'][0]['id']
+
+    def test_pending_gate_survives_reload_and_serializes_concurrent_renders(self):
+        _, folder, photo = self.prepare_raster()
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            retries = [pool.submit(jobs.render_version, folder, photo, {'Exposure': .3}) for _ in range(2)]
+            self.assertEqual([future.result()['index'] for future in retries], [0, 0])
+        with self.assertRaises(jobs.IterationBlocked):
+            jobs.render_version(folder, photo, {'Exposure': .7})
+        packet = jobs.review_packet(folder, photo)
+        with patch('colorist_core.framing.reference_images', side_effect=AssertionError('rebuilding blind packet')):
+            self.assertEqual(jobs.review_packet(folder, photo)['packet'], packet['packet'])
+        jobs.record_review(folder, photo, packet['packet'], scorecard(80), 'first')
+        second = jobs.render_version(folder, photo, {'Exposure': .7})
+        self.assertEqual(second['index'], 1)
+        with self.assertRaises(jobs.IterationBlocked):
+            jobs.select_version(folder, photo, 0)
+        (folder / second['image']).unlink()
+        repaired = jobs.render_version(folder, photo, {'Exposure': .7})
+        self.assertEqual((repaired['index'], repaired['image_sha256']), (1, second['image_sha256']))
+
+    def test_cycle_limits_stop_before_proposing_again_and_keep_best_preview(self):
+        _, folder, photo = self.prepare_raster(max_rounds=8, stall_rounds=2)
+        for index, score in enumerate((82, 80, 81)):
+            jobs.render_version(folder, photo, {'Exposure': index * .2})
+            jobs.assess(folder, photo, lambda image: scorecard(score), f'reviewer-{index}')
+        current = jobs.get_item(jobs.load_job(folder), photo)
+        self.assertEqual((current['status'], current['current'], current['reviewed_rounds']), ('iteration_stopped', 0, 3))
+        with self.assertRaises(jobs.IterationBlocked):
+            jobs.render_version(folder, photo, {'Exposure': .7})
+        with self.assertRaises(ValueError):
+            jobs.finalize(folder)
+        self.assertEqual(ai.run_loop(folder, None)[0]['rounds'], 0)
+        jobs.set_review_policy(folder, max_rounds=4, stall_rounds=4)
+        jobs.render_version(folder, photo, {'Exposure': .8})
+        jobs.assess(folder, photo, lambda image: scorecard(83), 'fourth-reviewer')
+        self.assertEqual(jobs.load_job(folder)['items'][0]['status'], 'iteration_stopped')
+
+    def test_legacy_history_recovers_only_the_latest_pending_version(self):
+        _, folder, photo = self.prepare_raster()
+        jobs.render_version(folder, photo, {'Exposure': .2})
+        jobs.assess(folder, photo, lambda image: scorecard(80), 'first')
+        second = jobs.render_version(folder, photo, {'Exposure': .3})
+        manifest = read_json(folder / 'job.json')
+        legacy = manifest['items'][0]
+        legacy['current'] = 0
+        legacy['versions'].append({**second, 'index': 2, 'parent': 1})
+        write_json(folder / 'job.json', manifest)
+        current = jobs.get_item(jobs.load_job(folder), photo)
+        self.assertEqual((current['current'], current['pending_version'], current['reviewed_rounds']), (2, 2, 1))
+        with self.assertRaises(jobs.IterationBlocked):
+            jobs.render_version(folder, photo, {'Exposure': .9})
+        jobs.assess(folder, photo, lambda image: scorecard(84), 'latest')
+        self.assertEqual(jobs.best_report(folder, photo)['version'], 2)
+        self.assertIsNone(jobs.get_item(jobs.load_job(folder), photo)['versions'][1]['review'])
+
+    def test_save_jpeg_and_transparent_png_in_place_and_preserve_originals(self):
+        source, folder, photo = self.prepare_raster(keep_work=True)
+        png = source.with_suffix('.png')
+        rgba = Image.new('RGBA', (120, 80), (60, 100, 140, 255))
+        rgba.putpixel((0, 0), (60, 100, 140, 0))
+        rgba.save(png)
+        png_id, = jobs.add_raws(folder, [png])
+        originals = {path: path.read_bytes() for path in (source, png)}
+        for identifier in (photo, png_id):
+            jobs.render_version(folder, identifier, {'Exposure': 1.0})
+            jobs.assess(folder, identifier, lambda image: scorecard(85), 'fresh')
+        self.assertTrue(all(path.read_bytes() == data for path, data in originals.items()))
+        entries = jobs.finalize(folder)
+        self.assertEqual(entries, jobs.finalize(folder))
+        shortcuts = read_json(folder / 'workbench.json')['shortcuts']
+        self.assertEqual(len(shortcuts), 1)
+        self.assertEqual(set(source.parent.iterdir()), {source, png, Path(shortcuts[0])})
+        for entry in entries:
+            path = Path(entry['image'])
+            self.assertNotEqual(path.read_bytes(), originals[path])
+            self.assertEqual(Path(entry['backup']).read_bytes(), originals[path])
+        with Image.open(png) as changed:
+            self.assertEqual((changed.mode, changed.size, changed.getpixel((0, 0))[3]), ('RGBA', rgba.size, 0))
+        with Image.open(source) as changed:
+            self.assertEqual(changed.size, (96, 64))
+        Image.new('RGB', (96, 64), 'white').save(source)
+        self.assertTrue(jobs.finalize(folder, identifiers=[photo])[0]['external_changes_preserved'])
+
 
 @unittest.skipUnless(os.getenv('COLORIST_TEST_RAW'), 'Set COLORIST_TEST_RAW for camera-file integration')
 class RawIntegrationTests(unittest.TestCase):
@@ -117,13 +235,16 @@ class RawIntegrationTests(unittest.TestCase):
         source_folder.mkdir()
         self.raw = source_folder / source.name
         shutil.copyfile(source, self.raw)
-        self.job, self.data = jobs.prepare([self.raw], self.root / 'job', '明亮自然', edge=320)
+        self.job, self.data = jobs.prepare([self.raw], self.root / 'job', '明亮自然', edge=320, keep_work=True)
         self.identifier = self.data['items'][0]['id']
 
     def tearDown(self):
         self.temp.cleanup()
 
     def test_render_review_delivery_and_persistent_filter(self):
+        original_sidecar = self.raw.with_suffix('.xmp')
+        original_sidecar.write_text('original-sidecar', encoding='utf-8')
+        self.job, _ = jobs.prepare([self.raw], self.root/'with-sidecar', edge=320, keep_work=True)
         with self.assertRaises(ValueError):
             jobs.prepare([self.raw], self.raw.parent / 'previews')
         original_hash = digest(self.raw)
@@ -134,8 +255,6 @@ class RawIntegrationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             jobs.review_packet(self.job, self.identifier, 'stale-image-hash')
         jobs.assess(self.job, self.identifier, lambda image: scorecard(85), 'test-independent-critic')
-        original_sidecar = self.raw.with_suffix('.xmp')
-        original_sidecar.write_text('original-sidecar', encoding='utf-8')
         deliveries = jobs.finalize(self.job, sidecars=True)
         self.assertEqual(Path(deliveries[0]['backup']).read_text(), 'original-sidecar')
         self.assertTrue(Path(deliveries[0]['backup']).is_relative_to(self.job))
@@ -152,6 +271,9 @@ class RawIntegrationTests(unittest.TestCase):
             self.assertEqual(jobs.load_job(self.job)['items'][0]['status'], 'accepted')
             jobs.render_version(self.job, self.identifier, {'Exposure': -.5}, explicit_edit=True)
             self.assertEqual(jobs.load_job(self.job)['items'][0]['status'], 'needs_review')
+            with self.assertRaises(jobs.IterationBlocked):
+                jobs.apply_filter(self.job, self.identifier, loaded)
+            jobs.assess(self.job, self.identifier, lambda image: scorecard(82), 'manual-critic')
             self.assertEqual(jobs.apply_filter(self.job, self.identifier, loaded)['image_sha256'], version['image_sha256'])
 
     def test_first_pass_stays_locked_while_latest_highest_report_is_independent_of_selection(self):
@@ -256,11 +378,10 @@ class RawIntegrationTests(unittest.TestCase):
     def test_old_acceptance_and_stale_packet_cannot_approve_a_new_version(self):
         first = jobs.render_version(self.job, self.identifier, {'Exposure': 0.4})
         packet = jobs.review_packet(self.job, self.identifier)
-        jobs.render_version(self.job, self.identifier, {'Exposure': 0.4})
+        jobs.record_review(self.job, self.identifier, packet['packet'], scorecard(84), 'critic')
+        jobs.render_version(self.job, self.identifier, {'Exposure': 0.5})
         with self.assertRaises(ValueError):
             jobs.record_review(self.job, self.identifier, packet['packet'], scorecard(99), 'critic')
-        jobs.select_version(self.job, self.identifier, 0)
-        jobs.record_review(self.job, self.identifier, packet['packet'], scorecard(84), 'critic')
         data = jobs.load_job(self.job)
         data['items'][0]['versions'][0]['review'] = {'score': 10, 'verdict': 'accept', 'image_sha256': first['image_sha256']}
         data['items'][0]['status'] = 'accepted'
@@ -311,7 +432,7 @@ class RawIntegrationTests(unittest.TestCase):
     def test_targeted_delivery_and_lightroom_sidecar_changes(self):
         other = self.raw.with_name('other.NEF')
         shutil.copyfile(self.raw, other)
-        folder, data = jobs.prepare([self.raw, other], self.root / 'separate', edge=128)
+        folder, data = jobs.prepare([self.raw, other], self.root / 'separate', edge=128, keep_work=True)
         first, second = data['items']
         for photo in (first, second):
             jobs.render_version(folder, photo['id'], {'Contrast': 12})
@@ -408,8 +529,15 @@ class RawIntegrationTests(unittest.TestCase):
 
     def test_wipe_before_uses_version_geometry_without_writing_job_or_inheriting_grade(self):
         from colorist_core.preview import comparison_before
+        # Keep coverage for older jobs whose before image was developed from RAW.
+        state = jobs.load_job(self.job)
+        photo = jobs.get_item(state, self.identifier)
+        original = self.job / photo['original']
+        photo['metadata'] = render.render(self.raw, original.with_suffix('.xmp'), original, state['edge'])
+        jobs.save_job(self.job, state)
         geometry = dict(CropLeft=.16, CropRight=.88, CropTop=.13, CropBottom=.84, CropAngle=3, PerspectiveVertical=-8)
         neutral = jobs.render_version(self.job, self.identifier, geometry)
+        jobs.assess(self.job, self.identifier, lambda image: dict(scorecard(84), framing={'action':'keep', 'reason':'取景完整。'}), 'neutral')
         candidate = jobs.render_version(self.job, self.identifier, {**geometry, 'Exposure': 1.1}, edge=480)
         shot = jobs.get_item(jobs.load_job(self.job), self.identifier)
         manifest = (self.job/'job.json').read_bytes()
@@ -425,6 +553,22 @@ class RawIntegrationTests(unittest.TestCase):
                          jobs.render_live_preview(self.job,self.identifier,{**frame, 'Exposure':0}))
         self.assertEqual(comparison_before(self.job,self.identifier,'original'), (self.job/shot['original']).read_bytes())
         self.assertEqual(manifest,(self.job/'job.json').read_bytes())
+
+    def test_embedded_nef_original_and_registered_camera_comparison(self):
+        from colorist_core.preview import comparison_before
+        photo = jobs.get_item(jobs.load_job(self.job), self.identifier)
+        if photo['metadata']['engine'] != render.CAMERA_JPEG:
+            self.skipTest('Sample has no embedded NEF JPEG.')
+        with render.rawpy.imread(str(self.raw)) as raw:
+            expected = raw.extract_thumb().data
+        self.assertEqual(comparison_before(self.job, self.identifier, 'original'), expected)
+        geometry = {'CropLeft': .15, 'CropRight': .88, 'CropTop': .12, 'CropBottom': .9}
+        version = jobs.render_version(self.job, self.identifier, {**geometry, 'Exposure': 1.1})
+        with patch.object(render.rawpy, 'imread', side_effect=AssertionError('before decoded from RAW')):
+            data = comparison_before(self.job, self.identifier, str(version['index']))
+        with Image.open(BytesIO(data)) as image:
+            self.assertEqual(image.size, (version['metrics']['width'], version['metrics']['height']))
+        self.assertNotEqual(data, (self.job / version['image']).read_bytes())
 
     def test_incomplete_prepare_keeps_failed_raw_in_manifest(self):
         invalid = self.raw.parent / 'bad.NEF'

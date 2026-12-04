@@ -4,8 +4,10 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import subprocess
 import tempfile
+import time
 
 
 def _failure_message(stderr):
@@ -22,7 +24,26 @@ def _failure_message(stderr):
     return '独立 Codex 会话未完成。请检查 CLI、网络和模型配置后重试。'
 
 
-def run_agent(prompt, *, image=None, images=(), web=False, model=None, effort=None):
+def stop_process(process):
+    if process.poll() is not None:
+        return
+    if os.name == 'nt':
+        try:
+            subprocess.run(['taskkill.exe', '/PID', str(process.pid), '/T', '/F'],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3,
+                           creationflags=subprocess.CREATE_NO_WINDOW)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    else:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            return
+    if process.poll() is None:
+        process.kill()
+
+
+def run_agent(prompt, *, image=None, images=(), web=False, model=None, effort=None, timeout=900, cancel=None):
     """Use a fresh process and return only its final JSON object."""
     attachments = list(images)
     if image is not None and attachments:
@@ -70,14 +91,31 @@ def run_agent(prompt, *, image=None, images=(), web=False, model=None, effort=No
         output = workspace / 'answer.json'
         command.extend(['--output-last-message', str(output), '-'])
         instruction = prompt.rstrip() + '\n最终只交回一个 JSON 对象，使用中文作答。'
-        try:
-            result = subprocess.run(command, cwd=directory, env=env, input=instruction.encode('utf-8'),
-                                    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=900,
-                                    creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
-        except subprocess.TimeoutExpired:
-            raise RuntimeError('独立 Codex 会话在 15 分钟内未完成，可重试。') from None
-        if result.returncode:
-            raise RuntimeError(_failure_message(result.stderr))
+        if cancel is not None and cancel.is_set():
+            raise RuntimeError('评审已取消，当前版本仍可送审。')
+        prompt_file = workspace / 'prompt.txt'
+        log = workspace / 'stderr.log'
+        prompt_file.write_text(instruction, encoding='utf-8')
+        options = {'creationflags': subprocess.CREATE_NO_WINDOW} if os.name == 'nt' else {'start_new_session': True}
+        with prompt_file.open('rb') as stdin, log.open('wb') as stderr:
+            with subprocess.Popen(command, cwd=directory, env=env, stdin=stdin, stdout=subprocess.DEVNULL,
+                                  stderr=stderr, **options) as process:
+                deadline = time.monotonic() + timeout
+                try:
+                    while process.poll() is None:
+                        if cancel is not None and cancel.is_set():
+                            raise RuntimeError('评审已取消，当前版本仍可送审。')
+                        remaining = deadline - time.monotonic()
+                        if remaining <= 0:
+                            raise RuntimeError(f'独立 Codex 会话在 {timeout} 秒内未完成，可重试当前步骤。')
+                        try:
+                            process.wait(timeout=min(.25, remaining) if cancel is not None else remaining)
+                        except subprocess.TimeoutExpired:
+                            continue
+                finally:
+                    stop_process(process)
+        if process.returncode:
+            raise RuntimeError(_failure_message(log.read_bytes()))
         if not output.is_file():
             raise RuntimeError('独立 Codex 会话没有交回结果。')
         response = output.read_text(encoding='utf-8-sig').strip()

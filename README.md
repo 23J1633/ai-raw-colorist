@@ -2,7 +2,7 @@
 
 一个给摄影师用的 Codex skill。把 RAW 文件夹和调色想法交给它，打开本地工作台比较原图与成片，最后把可编辑的 XMP 带回 Lightroom Classic。
 
-[实拍样片与安装说明](https://www.23j1633.xyz/ai-raw-colorist/) · [官网下载 ZIP](https://www.23j1633.xyz/ai-raw-colorist/ai-raw-colorist.zip) · [GitHub 发行版](https://github.com/23J1633/ai-raw-colorist/releases)
+[实拍样片与安装说明](https://www.23j1633.xyz/ai-raw-colorist/) · [下载最新技能包](https://github.com/23J1633/ai-raw-colorist/releases/latest/download/ai-raw-colorist.zip) · [GitHub 发行版](https://github.com/23J1633/ai-raw-colorist/releases)
 
 ## 实拍对比
 
@@ -35,8 +35,8 @@
 
 - 可以给文字、参考图、教程链接或本地视频。有明确风格时，独立调研角色会查找公开配方。教程可解析字幕、抽帧和可选语音转写，受访问限制的视频也可改用本地文件。
 - 每轮先把参数应用到 RAW，渲染成 JPG。新的独立评审会看到本轮成片，以及保留裁切外景物的遮罩全图。它会给出百分制评分、逐项理由和修改建议。每张首次达到目标就停止自动返修，默认目标为 85 分。
-- 本地 RAW Studio 提供前后并排、上下或滑动对比，滑块实时预览，底部胶片栏可切换照片。点击评分节点查看历史版本，在「最高分详评」中查看对应报告。
-- 最终同名 XMP 写在 RAW 旁，裁切和透视仍可在 Lightroom Classic 中调整。工作 JPG 和版本记录在单独的本地任务目录。已有调色可保存为固定滤镜，再用于其他照片。
+- 调色期间，本地 RAW Studio 提供前后并排、上下或滑动对比，滑块实时预览，底部胶片栏可切换照片。点击评分节点查看历史版本，在「最高分详评」中查看对应报告。
+- 最终同名 XMP 写在 RAW 旁，裁切和透视仍可在 Lightroom Classic 中调整。JPG/JPEG 和 PNG 在原路径写回定稿。每批留一个可重开的工作台入口，评审图、备份和临时文件在交付完成后清理。仅在明确需要保留完整工作历史时使用 `--keep-work`。已有调色可保存为固定滤镜，再用于其他照片。
 
 默认预览由 LibRaw 和自带显影管线生成。Adobe 的相机配置文件、色调映射等与其有差异，最终颜色请在自己的 Lightroom 环境确认。如果 Lightroom 已经导入过照片，可在「元数据 → 从文件读取元数据」载入旁车；已有手调时，先建立虚拟副本保留原版本。
 
@@ -50,6 +50,6 @@
 
 [工作流与命令](ai-raw-colorist/references/workflow.md) · [显影与 Lightroom 参数](ai-raw-colorist/references/rendering.md) · [视频教程](ai-raw-colorist/references/video.md) · [摄影评审规则](ai-raw-colorist/references/critic.md)
 
-官网展示页的前端位于 [website](website/)。在仓库根目录运行 `python -m http.server --bind 127.0.0.1 --directory website 8000`，打开 `http://127.0.0.1:8000/` 即可预览。样片和安装包从项目官网加载。
+官网展示页的前端位于 [website](website/)。在仓库根目录运行 `python -m http.server --bind 127.0.0.1 --directory website 8000`，打开 `http://127.0.0.1:8000/` 即可预览。样片来自项目官网，安装包从 GitHub 最新正式发行版下载。
 
 项目源自 [AIxmpGenerator](https://github.com/23J1633/AIxmpGenerator)，按 [GNU GPL v3](LICENSE) 发布。

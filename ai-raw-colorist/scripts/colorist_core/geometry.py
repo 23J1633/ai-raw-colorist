@@ -160,5 +160,5 @@ def apply_geometry(linear, settings):
     # Use floating-point planes to preserve RAW latitude for subsequent grading.
     channels = [np.asarray(Image.fromarray(linear[:, :, c]).transform(
         (out_width, out_height), Image.Transform.PERSPECTIVE, coefficients,
-        resample=Image.Resampling.BICUBIC)) for c in range(3)]
+        resample=Image.Resampling.BICUBIC)) for c in range(linear.shape[-1])]
     return np.maximum(np.stack(channels, axis=-1), 0)

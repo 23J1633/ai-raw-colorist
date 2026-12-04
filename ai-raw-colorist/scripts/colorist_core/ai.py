@@ -10,6 +10,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import requests
 from PIL import Image
+from requests import exceptions as request_errors
 from .common import inside, read_json, write_json
 from . import composition, critic, jobs
 from .geometry import geometry_active
@@ -66,11 +67,12 @@ class VisionClient:
         if self.effort:
             payload['reasoning_effort'] = self.effort
             payload.pop('temperature')
-        for attempt in range(2):
+        attempts = 1 if self.exact_image else 2
+        for attempt in range(attempts):
             try:
                 response = requests.post(self.config['base_url'].rstrip('/') + '/chat/completions',
-                    headers={'Authorization': 'Bearer ' + self.config['api_key']}, json=payload, timeout=(20, 180))
-                if response.status_code in {429, 502, 503, 504} and attempt == 0:
+                    headers={'Authorization': 'Bearer ' + self.config['api_key']}, json=payload, timeout=(10, 90))
+                if response.status_code in {429, 502, 503, 504} and attempt + 1 < attempts:
                     time.sleep(2)
                     continue
                 if not response.ok:
@@ -83,12 +85,14 @@ class VisionClient:
                 if not isinstance(value, dict):
                     raise ValueError('模型没有返回 JSON 对象。')
                 return value
-            except (requests.Timeout, requests.ConnectionError):
-                if attempt == 1:
+            except (request_errors.Timeout, request_errors.ConnectionError):
+                if attempt + 1 == attempts:
                     raise RuntimeError('视觉模型连接超时；已保留任务，可以恢复。') from None
-            except (ValueError, KeyError, TypeError):
-                if attempt == 1:
-                    raise RuntimeError('视觉模型未返回有效 JSON；已保留当前图像，请直接看图继续。') from None
+            except (ValueError, KeyError, TypeError, IndexError, AttributeError):
+                if attempt + 1 == attempts:
+                    if self.exact_image:
+                        raise ValueError('评审未返回有效 JSON，请重试当前版本。') from None
+                    raise RuntimeError('视觉模型未返回有效 JSON；已保留当前图像。') from None
                 payload['messages'][1]['content'][0]['text'] += '\n必须仅返回合法 JSON 对象，不能包含 Markdown 或解释前缀。'
         raise RuntimeError('模型请求未完成。')
 
@@ -102,7 +106,7 @@ class LocalEditor:
         from .isolated import run_agent
         labels = '\n'.join(f'第 {i} 张：{label}' for i, (label, _) in enumerate(images, 1))
         return run_agent(f'{SYSTEM}\n{prompt}\n{labels}', images=[path for _, path in images],
-                         model=self.model, effort=self.effort)
+                         model=self.model, effort=self.effort, timeout=180)
 
 
 def analyze_tutorial(client, folder, info):
@@ -143,12 +147,12 @@ def blind_inputs(image):
     return [('摄影作品', image)]
 
 
-def local_critique(image, model, effort):
+def local_critique(image, model, effort, *, cancel=None):
     from .isolated import run_agent
     inputs = blind_inputs(image)
     if len(inputs) == 1:
-        return run_agent(critic.review_prompt(), image=image, model=model, effort=effort)
-    return run_agent(critic.review_prompt(True), images=[path for _, path in inputs], model=model, effort=effort)
+        return run_agent(critic.review_prompt(), image=image, model=model, effort=effort, timeout=120, cancel=cancel)
+    return run_agent(critic.review_prompt(True), images=[path for _, path in inputs], model=model, effort=effort, timeout=120, cancel=cancel)
 
 
 def assess_current(folder, identifier, critic_config=None):
@@ -173,18 +177,14 @@ def assess_current(folder, identifier, critic_config=None):
                        expected_version=version['index'], expected_hash=version['image_sha256'])
 
 
-def reviewed_versions(item, job):
-    return [v for v in item['versions'][item.get('edit_start', 0):] if jobs.independent_review(v, job)]
-
-
 def best_candidate(item, job):
     usable = (v for v in item['versions'][item.get('edit_start', 0):]
-              if jobs.signed_review(v, job) and not composition.rejected(item, v['parameters']))
+              if jobs.independent_review(v, job) and not composition.rejected(item, v['parameters']))
     return max(usable, key=lambda v: (v['review']['score'], v['index']), default=None)
 
 
 def propose(folder, client, job, item, current, tutorial, best):
-    images = [('原始 RAW 的中性显影', inside(folder, item['original']))]
+    images = [('原始照片', inside(folder, item['original']))]
     images.extend((f'参考图片 {i+1}', inside(folder, path)) for i, path in enumerate(job['references']))
     context = {'user_request': job['prompt'], 'style': item.get('style'), 'tutorial': tutorial, 'schema': schema(),
                'metadata': item['metadata'], 'target': job['target_score']}
@@ -196,7 +196,7 @@ def propose(folder, client, job, item, current, tutorial, best):
         if geometry_active(current['parameters']):
             from .framing import reference_images
             full, marked = reference_images(folder, item, current)
-            images.extend([('保留本版颜色、撤销几何的完整 RAW', full), ('同版取景，框外为可恢复内容', marked)])
+            images.extend([('保留本版颜色与原始画幅的图像', full), ('同版取景，框外为可恢复内容', marked)])
         context['framing_feedback'] = list(item.get('framing_checks', {}).values())[-4:]
         context['current_parameters'] = current['parameters']
         context['independent_critique'] = current['review']['report']
@@ -219,7 +219,7 @@ def propose(folder, client, job, item, current, tutorial, best):
               '参考历史中每次已经试过的设置和遗留问题。相似的微调反复无效时，应换一种有明确视觉依据的处理，'
               '例如用羽化局部调整分开同色主体和背景，压暗夺目的亮边，或从原始高分辨率画面重新选择完整的构图。'
               '按用户指定的风格和参考图逐处判断用量，保留与意图一致的光影、细节和人物动作。'
-              '若需要裁切，以完整 RAW 为画布，四边参数始终是原始正向画幅的绝对坐标。可向任一方向放宽或完全撤销；'
+              '若需要裁切，四边参数始终使用原始正向画幅的绝对坐标。可向任一方向放宽或完全撤销。'
               '不要把前轮裁后图当作新的原图。局部蒙版位置以新裁切画面为准。'
               '若可见彩噪影响轮廓，可用颜色降噪，同时保住真实材质。只用 schema 中实际支持的字段，返回 '
               '{"parameters":{需要改变的字段及其新的绝对值},"reason":"具体视觉判断和做法"}。'
@@ -242,8 +242,10 @@ def edit_photo(folder, identifier, client, tutorial, assessment, max_rounds):
         if item['status'] == 'accepted':
             return accepted_result(item, rounds)
         current = None if item['current'] is None else item['versions'][item['current']]
-        previous = reviewed_versions(item, job)
         best = best_candidate(item, job)
+        if item['iteration_stop']:
+            stop_reason = item['iteration_stop']
+            break
         if max_rounds is not None and rounds >= max_rounds:
             stop_reason = '本批评审轮数已用完'
             break
@@ -253,11 +255,11 @@ def edit_photo(folder, identifier, client, tutorial, assessment, max_rounds):
             render_version(folder, identifier, parameters, reason='采用公开配方 · ' + item['style'], seed_only=True)
             continue
         recovery = None
-        evaluated = current and jobs.signed_review(current, job) and jobs.equivalent_reviewed_version(item, current, job)
+        evaluated = current and jobs.independent_review(current, job)
         if evaluated:
             recovery = composition.rejected(item, current['parameters'])
             if not recovery and composition.needs_full_comparison(item, current):
-                recovery = {'action':'full', 'reason':'从原始 RAW 比较同色全幅，核对连续裁切后的构图。'}
+                recovery = {'action':'full', 'reason':'对照同色全幅，核对连续裁切后的构图。'}
         if recovery:
             current = composition.recover(folder, identifier, current, recovery)
             if jobs.independent_review(current, job):
@@ -279,13 +281,17 @@ def edit_photo(folder, identifier, client, tutorial, assessment, max_rounds):
                 break
             current = render_version(folder, identifier, candidate, reason=proposal.get('reason', ''),
                                      expected_parent=current['index'] if current is not None else None)
-        if any(v['image_sha256'] == current['image_sha256'] for v in previous):
-            stop_reason = '新参数渲染出的像素与已评版本完全一致，保留已有评审。'
-            break
+            if jobs.independent_review(current, job):
+                stop_reason = '本次参数与已有评审的版本相同。'
+                break
         decision = assessment(folder, identifier)
         rounds += 1
         print(json.dumps({'photo': item['name'], 'version': current['index'], 'score': decision['score'],
                           'target': job['target_score']}, ensure_ascii=False), flush=True)
+        updated = get_item(load_job(folder), identifier)
+        if updated['status'] != 'accepted' and updated['reviewed_rounds'] <= item['reviewed_rounds']:
+            stop_reason = '本次没有写入新的有效独立评审。'
+            break
     job = load_job(folder)
     item = get_item(job, identifier)
     if item['status'] == 'accepted':
@@ -293,10 +299,11 @@ def edit_photo(folder, identifier, client, tutorial, assessment, max_rounds):
     best = best_candidate(item, job)
     active = item['versions'][item['current']] if item['current'] is not None else None
     pending_recovery = active and composition.rejected(item, active['parameters'])
-    if item['status'] != 'accepted' and best and not pending_recovery and best['index'] != item['current']:
-        select_version(folder, identifier, best['index'])
+    if best and not item['iteration_stop'] and item['pending_version'] is None and not pending_recovery and best['index'] != item['current']:
+        select_version(folder, identifier, best['index'], expected_parent=item['current'])
+    highest = item['versions'][item['best_review_version']] if item['best_review_version'] is not None else None
     return {'id': identifier, 'status': get_item(load_job(folder), identifier)['status'],
-            'best_score': None if best is None else best['review']['score'], 'rounds': rounds, 'reason': stop_reason}
+            'best_score': None if highest is None else highest['review']['score'], 'rounds': rounds, 'reason': stop_reason}
 
 
 def run_loop(folder, client, max_rounds=None, threshold=None, identifiers=None, *,
@@ -310,11 +317,16 @@ def run_loop(folder, client, max_rounds=None, threshold=None, identifiers=None, 
     photos = [get_item(job, value) for value in identifiers] if identifiers else job['items']
     ids = list(dict.fromkeys(photo['id'] for photo in photos))
     results = {photo['id']: accepted_result(photo) for photo in photos if photo['status'] == 'accepted'}
+    for photo in photos:
+        if photo['iteration_stop']:
+            current = photo['versions'][photo['current']]
+            results[photo['id']] = {'id': photo['id'], 'status': photo['status'], 'best_score': current['review']['score'],
+                                    'rounds': 0, 'reason': photo['iteration_stop']}
     unresolved = [key for key in ids if key not in results]
     if not unresolved:
         return [results[key] for key in ids]
     if any(photo['status'] in {'preparing', 'preparation_failed'} for photo in photos):
-        raise ValueError('原始预览准备未完成，请先解决 RAW 解码问题。')
+        raise ValueError('原始预览准备未完成，请先解决源文件的解码问题。')
     tutorial = analyze_tutorial(client, folder, job['tutorial']) if job.get('tutorial') else None
     evaluator = assessment or (lambda path, key: assess_current(path, key, critic_config))
     with ThreadPoolExecutor(max_workers=min(workers, len(unresolved))) as pool:

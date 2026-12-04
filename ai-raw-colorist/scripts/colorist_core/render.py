@@ -1,18 +1,20 @@
-"""Develop RAW data and apply the exact settings read back from the XMP."""
+"""Develop source images using the settings read back from the working XMP."""
 import colorsys
 from functools import lru_cache
+from io import BytesIO
 import math
 from pathlib import Path
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageCms, ImageFilter, ImageOps
 import rawpy
-from .common import ROOT, write_json
+from .common import RASTER_FORMATS, ROOT, atomic_write, write_json
 from .geometry import apply_geometry, geometry_active, working_edge
 from .local_masks import apply_masks
 from .xmp import COLORS, read_xmp
 
 ENGINE = 'LibRaw + colorist-sRGB-v1 (Adobe-compatible parameters; approximate Adobe appearance)'
 _DCRAW_TO_EXIF = (1, 2, 4, 3, 5, 8, 6, 7)
+CAMERA_JPEG = 'NEF embedded camera JPEG'
 
 
 def _raw_frame(raw):
@@ -22,8 +24,36 @@ def _raw_frame(raw):
             'native_size': [int(sizes.width), int(sizes.height)]}
 
 
+def embedded_nef_preview(source, output):
+    with rawpy.imread(str(source)) as raw:
+        try:
+            thumb = raw.extract_thumb()
+        except (rawpy.LibRawNoThumbnailError, rawpy.LibRawUnsupportedThumbnailError):
+            return None
+        if thumb.format != rawpy.ThumbFormat.JPEG:
+            return None
+        frame = _raw_frame(raw)
+        white_balance = list(raw.camera_whitebalance)
+    with Image.open(BytesIO(thumb.data)) as image:
+        upright = ImageOps.exif_transpose(image)
+        width, height = upright.size
+        upright.thumbnail((640, 640))
+        y = np.asarray(upright.convert('L'), dtype=np.float32) / 255
+    atomic_write(output, thumb.data)
+    stats = dict(engine=CAMERA_JPEG, width=width, height=height, orientation=frame['orientation'],
+                 size=frame['native_size'], camera_whitebalance=white_balance, mean_luma=float(y.mean()),
+                 clipped_shadows=float((y <= .005).mean()), clipped_highlights=float((y >= .995).mean()))
+    write_json(Path(output).with_suffix('.metrics.json'), stats)
+    return stats
+
+
 @lru_cache(maxsize=32)
 def _read_frame(path, modified_ns, file_size):
+    if Path(path).suffix.lower() in RASTER_FORMATS:
+        with Image.open(path) as image:
+            orientation = image.getexif().get(274, 1)
+            return {'orientation': orientation if orientation in range(1, 9) else 1,
+                    'native_size': list(image.size)}
     with rawpy.imread(path) as raw:
         return _raw_frame(raw)
 
@@ -45,7 +75,60 @@ def kelvin_rgb(kelvin):
     return np.clip([r, g, b], 10, 255) / 255
 
 
+@lru_cache(maxsize=1)
+def srgb_profile():
+    return (ROOT / 'assets/sRGB.icc').read_bytes()
+
+
+def decode_raster(path, settings, edge):
+    with Image.open(path) as image:
+        if RASTER_FORMATS[Path(path).suffix.lower()] != image.format or getattr(image, 'is_animated', False):
+            raise ValueError('请使用文件格式与扩展名一致的静态 JPG 或 PNG。')
+        if image.format == 'PNG':
+            with Path(path).open('rb') as stream:
+                header = stream.read(25)
+            if len(header) != 25 or header[24] > 8:
+                raise ValueError('普通图片调色支持 8 位及以下的 PNG。')
+        size = list(image.size)
+        orientation = image.getexif().get(274, 1)
+        oriented = ImageOps.exif_transpose(image)
+        has_alpha = 'A' in oriented.getbands() or 'transparency' in oriented.info
+        if oriented.mode == 'P' or ('transparency' in oriented.info and 'A' not in oriented.getbands()):
+            oriented = oriented.convert('RGBA' if has_alpha else 'RGB')
+        if edge:
+            oriented.thumbnail((edge, edge), Image.Resampling.LANCZOS)
+        alpha = oriented.getchannel('A') if has_alpha else None
+        profile = oriented.info.get('icc_profile')
+        if profile:
+            if oriented.mode == 'LA':
+                cms_input = oriented.getchannel('L')
+            else:
+                cms_input = oriented if oriented.mode in ('CMYK', 'LAB', 'L', 'RGB') else oriented.convert('RGB')
+            try:
+                rgb = ImageCms.profileToProfile(cms_input, BytesIO(profile), BytesIO(srgb_profile()), outputMode='RGB')
+            except ImageCms.PyCMSError as error:
+                raise ValueError('无法将图片的 ICC 配置转换为 sRGB。') from error
+        else:
+            rgb = oriented.convert('RGB')
+    encoded = np.asarray(rgb, dtype=np.float32) / 255
+    linear = np.where(encoded <= .04045, encoded / 12.92, ((encoded + .055) / 1.055) ** 2.4)
+    if settings['WhiteBalance'] == 'Custom':
+        gains = kelvin_rgb(6500) / kelvin_rgb(settings['Temperature'])
+        gains[1] = 2 ** (-settings['Tint'] / 150)
+        linear *= gains
+    elif settings['WhiteBalance'] == 'Auto':
+        averages = linear.mean(axis=(0, 1))
+        linear *= np.clip(averages[1] / np.maximum(averages, .01), .5, 2)
+    if alpha is not None:
+        opacity = np.asarray(alpha, dtype=np.float32) / 255
+        linear = np.dstack((linear, opacity))
+    return linear, {'size': size, 'orientation': orientation if orientation in range(1, 9) else 1,
+                    'engine': 'JPG/PNG sRGB'}
+
+
 def decode(raw_path, settings, edge=1800):
+    if Path(raw_path).suffix.lower() in RASTER_FORMATS:
+        return decode_raster(raw_path, settings, edge)
     with rawpy.imread(str(raw_path)) as raw:
         frame = _raw_frame(raw)
         options = dict(no_auto_bright=True, gamma=(1, 1), output_bps=16,
@@ -73,7 +156,7 @@ def resize_to_edge(rgb, edge):
     ratio = edge / max(rgb.shape[:2])
     size = (max(1, round(rgb.shape[1] * ratio)), max(1, round(rgb.shape[0] * ratio)))
     return np.stack([np.asarray(Image.fromarray(rgb[:, :, c]).resize(size, Image.Resampling.LANCZOS))
-                     for c in range(3)], axis=-1)
+                     for c in range(rgb.shape[-1])], axis=-1)
 
 
 @lru_cache(maxsize=6)
@@ -224,12 +307,10 @@ def grade(linear, p):
 
 
 def save_rgb(path, rgb):
-    profile = (ROOT / 'assets/sRGB.icc').read_bytes()
-    Image.fromarray(np.round(rgb * 255).astype(np.uint8)).save(path, quality=94, subsampling=0, icc_profile=profile)
+    Image.fromarray(np.round(rgb * 255).astype(np.uint8)).save(path, format='JPEG', quality=94, subsampling=0, icc_profile=srgb_profile())
 
 
-def render(raw_path, xmp_path, output, edge=1800, cached=False):
-    settings = read_xmp(xmp_path, fallback_geometry=lambda: sidecar_geometry({'raw': raw_path}))
+def develop(raw_path, settings, edge, cached=False):
     decode_edge = edge
     if edge and geometry_active(settings):
         decode_edge = working_edge(edge, settings, sidecar_geometry({'raw': raw_path}))
@@ -239,11 +320,22 @@ def render(raw_path, xmp_path, output, edge=1800, cached=False):
                                          settings['WhiteBalance'], settings['Temperature'], settings['Tint'], decode_edge)
     else:
         linear, metadata = decode(raw_path, settings, decode_edge)
-    corrected = correct_lens_vignette(linear, settings['VignetteAmount'], settings['VignetteMidpoint'])
+    rgb = correct_lens_vignette(linear[:, :, :3], settings['VignetteAmount'], settings['VignetteMidpoint'])
+    corrected = np.concatenate((rgb, linear[:, :, 3:]), axis=2) if linear.shape[-1] == 4 else rgb
     framed = resize_to_edge(apply_geometry(corrected, settings), edge)
+    alpha = np.clip(framed[:, :, 3], 0, 1) if framed.shape[-1] == 4 else None
+    framed = framed[:, :, :3]
     if settings['LocalMasks']:
         framed = apply_masks(framed, settings, metadata['orientation'], metadata['size'])
-    rgb = grade(framed, settings)
+    return grade(framed, settings), alpha, metadata
+
+
+def render(raw_path, xmp_path, output, edge=1800, cached=False):
+    settings = read_xmp(xmp_path, fallback_geometry=lambda: sidecar_geometry({'raw': raw_path}))
+    rgb, alpha, metadata = develop(raw_path, settings, edge, cached)
+    if alpha is not None:
+        opacity = alpha[:, :, None]
+        rgb = rgb * opacity + .16 * (1 - opacity)
     Path(output).parent.mkdir(parents=True, exist_ok=True)
     save_rgb(output, rgb)
     y = luma(rgb)
@@ -251,3 +343,26 @@ def render(raw_path, xmp_path, output, edge=1800, cached=False):
              'clipped_shadows': float(np.mean(y <= 0.005)), 'width': rgb.shape[1], 'height': rgb.shape[0], **metadata}
     write_json(Path(output).with_suffix('.metrics.json'), stats)
     return stats
+
+
+def export_raster(source, sidecar, output, image_format):
+    settings = read_xmp(sidecar, fallback_geometry=lambda: sidecar_geometry({'raw': source}))
+    rgb, alpha, _ = develop(source, settings, edge=0)
+    pixels = np.round(rgb * 255).astype(np.uint8)
+    image = Image.fromarray(pixels)
+    if alpha is not None:
+        image.putalpha(Image.fromarray(np.round(alpha * 255).astype(np.uint8)))
+    options = {'icc_profile': srgb_profile()}
+    with Image.open(source) as original:
+        exif = original.getexif()
+        exif.pop(274, None)
+        for tag, dimension in ((256, image.width), (257, image.height)):
+            if tag in exif:
+                exif[tag] = dimension
+        if exif:
+            options['exif'] = exif.tobytes()
+        if original.info.get('dpi'):
+            options['dpi'] = original.info['dpi']
+    if image_format == 'JPEG':
+        options.update(quality=96, subsampling=0)
+    image.save(output, format=image_format, **options)

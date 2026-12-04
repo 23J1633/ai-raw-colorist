@@ -119,7 +119,7 @@ class FramingTests(unittest.TestCase):
         item, version = self.record(raw)
         jobsnapshot = deepcopy((item, version))
         barrier = threading.Barrier(2)
-        def fake_render(raw_path, sidecar, output, edge):
+        def fake_render(raw_path, sidecar, output, edge, cached=False):
             self.assertEqual(xmp.read_xmp(sidecar)['CropLeft'], 0)
             self.assertEqual(raw_path, raw)
             self.assertEqual(edge, 1200)
@@ -152,7 +152,7 @@ class FramingTests(unittest.TestCase):
             for mismatch in ('xmp_sha256', 'image_sha256'):
                 with self.subTest(mismatch=mismatch), self.assertRaises(ValueError):
                     framing.reference_images(self.job, item, {**version, mismatch: '0'*64})
-            with self.assertRaisesRegex(ValueError, 'RAW'):
+            with self.assertRaisesRegex(ValueError, '原图'):
                 framing.reference_images(self.job, {**item, 'raw_sha256': '0'*64}, version)
             self.assertEqual(develop.call_count, 3)
         self.assertEqual((item, version), jobsnapshot)
