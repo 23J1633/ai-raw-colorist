@@ -740,7 +740,9 @@ function drawLibrary() {
     description.append(element('strong', title || photo.name.replace(/\.[^.]+$/,'')), element('small', photo.name));
     const score = element('span', undefined, 'card-score ' + result.kind);
     const tag = {legacy:'旧 /10', final:'定稿', pending:'待评', outdated:'待复评', awaiting:result.scale === 10 ? '上轮 /10' : '上轮', 'in-progress':photo.status === 'iteration_stopped' ? '本轮最高' : result.change || '阶段'};
-    score.append(element('b', result.score == null ? '—' : String(result.score)), element('small', tag[result.kind]));
+    const restored = result.score == null && photo.archived_score != null;
+    score.append(element('b', String(result.score ?? photo.archived_score ?? '—')),
+                 element('small', restored ? '归档评分' : tag[result.kind]));
     summary.append(description,score);
     const spark = scoreChart(photo, true), foot = element('span', undefined, 'card-foot');
     foot.append(element('span', '首评'), element('span', trajectory(photo).length + ' 轮'));
@@ -1135,7 +1137,6 @@ $('back-current').onclick=()=>{inspectedIndex=null;draw();};
 $('close-report').onclick=()=>$('report-dialog').close();
 $('export-all').onclick=$('export-compact').onclick=()=>action(async () => {
   const deliveries = await api('finalize', {});
-  if (deliveries.redirect) { location.assign(deliveries.redirect); return; }
   const preserved = deliveries.filter(entry => entry.external_changes_preserved).length;
   toast(preserved ? `交付完成，保留了 ${preserved} 张照片的外部修改` : '已交付 ' + deliveries.length + ' 张照片');
 });

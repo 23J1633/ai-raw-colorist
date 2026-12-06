@@ -29,7 +29,7 @@ from .jobs import (filter_list, get_filter, get_item, load_job, render_version,
                    save_filter, select_version, render_live_preview)
 from .xmp import schema, defaults, validate, write_xmp
 
-API_VERSION = 11
+API_VERSION = 12
 
 
 @lru_cache(maxsize=64)
@@ -320,13 +320,7 @@ def serve(folder, port=0, *, read_only=False, state_path=None, fallback_port=Fal
                     result = save_filter(folder, data['id'], data['name'], data.get('description', ''))
                 elif self.path == '/api/finalize':
                     from .retention import finish
-                    result = finish(folder)
-                    if result['workbench'].get('mode') == 'final':
-                        destination = launch(result['workbench']['shortcuts'][0], False)
-                        self.send(200, {**result, 'redirect': destination + '/#view=library'})
-                        threading.Thread(target=self.server.shutdown, daemon=True).start()
-                        return
-                    result = result['deliveries']
+                    result = finish(folder)['deliveries']
                 elif self.path == '/api/filter/apply':
                     preset = get_filter(data['filter'])
                     items = load_job(folder)['items'] if data.get('all') else [get_item(load_job(folder), data['id'])]
@@ -425,15 +419,16 @@ def _start_or_reuse(folder):
     raise RuntimeError('预览服务启动超时。')
 
 
-def launch(folder, open_browser=True):
-    folder = Path(folder).resolve()
-    if folder.is_file():
-        from .final_gallery import launch as launch_final
-        return launch_final(folder, open_browser)
+def launch(folder, open_browser=True, *, view=None):
+    from .entries import resolve_job
+    requested = Path(folder).resolve()
+    folder = resolve_job(requested)
+    if requested.is_file() and view is None:
+        view = 'library'
     if not (folder / 'job.json').is_file():
         raise ValueError(f'找不到本批次的 job.json：{folder}')
     with FileLock(str(folder / '.preview.lock'), timeout=30):
         url = _start_or_reuse(folder)
     if open_browser:
-        webbrowser.open(url)
+        webbrowser.open(url + ('/#view=library' if view == 'library' else ''))
     return url

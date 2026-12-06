@@ -1,4 +1,4 @@
-"""Install one durable gallery entry per batch in the original photo folders."""
+"""Install one durable editable workbench entry per batch in the photo folders."""
 import os
 from pathlib import Path
 import shlex

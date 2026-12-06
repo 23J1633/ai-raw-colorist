@@ -1,4 +1,4 @@
 interface:
   display_name: "AI RAW 调色师"
-  short_description: "RAW 交付 XMP，JPG/PNG 原路径写回，默认只保留定稿与工作台入口"
-  default_prompt: "使用 $ai-raw-colorist 给当前文件夹的照片调色，逐轮盲评，达标后为 RAW 写入 XMP、将 JPG 和 PNG 写回原路径，并打开预览。"
+  short_description: "RAW、JPG 和 PNG 调色盲评，归档后仍可在 RAW Studio 比较和继续编辑"
+  default_prompt: "使用 $ai-raw-colorist 给当前文件夹的照片调色，逐轮盲评，达标后为 RAW 写入 XMP、交付 JPG 和 PNG 成片，并打开可编辑工作台的图库。"

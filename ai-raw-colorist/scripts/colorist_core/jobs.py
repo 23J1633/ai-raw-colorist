@@ -186,7 +186,7 @@ def enable_crop_context(folder):
 
 def prepare(inputs=None, output=None, prompt='', references=None, recursive=False, edge=1800, tutorial=None,
             threshold=DEFAULT_TARGET, review_model=None, review_effort=None,
-            max_rounds=DEFAULT_MAX_ROUNDS, stall_rounds=DEFAULT_STALL_ROUNDS, *, roots=None, keep_work=False):
+            max_rounds=DEFAULT_MAX_ROUNDS, stall_rounds=DEFAULT_STALL_ROUNDS, *, roots=None, keep_work=True):
     raws = discover(inputs, recursive)
     roots = source_folders(inputs) if roots is None else roots
     folder = job_location(output, raws, roots=roots, keep_work=keep_work)

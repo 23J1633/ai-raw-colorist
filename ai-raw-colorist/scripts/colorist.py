@@ -16,7 +16,7 @@ def parser():
     prepare = commands.add_parser('prepare', help='为 RAW、JPG 或 PNG 准备原始预览')
     prepare.add_argument('inputs', nargs='*')
     prepare.add_argument('--output')
-    prepare.add_argument('--keep-work', action='store_true', help='仅在明确要求保留中间文件时启用')
+    prepare.add_argument('--keep-work', action='store_true', default=True, help=argparse.SUPPRESS)
     prepare.add_argument('--prompt', default='')
     prepare.add_argument('--reference', action='append', default=[])
     prepare.add_argument('--video', help='视频链接、分享文案或本地视频路径')
@@ -36,7 +36,7 @@ def parser():
         cmd.add_argument('--stall-rounds', type=int, help='连续多少轮未刷新最高分时停止，默认 3')
     reviewer_options(prepare)
     iteration_options(prepare)
-    for name in ['add', 'render', 'review-packet', 'review', 'assess', 'best-report', 'target', 'seed-style', 'finalize', 'compact', 'track-scratch', 'preview', 'workbench-link', 'serve', 'run', 'status', 'select']:
+    for name in ['add', 'render', 'review-packet', 'review', 'assess', 'best-report', 'target', 'seed-style', 'finalize', 'track-scratch', 'preview', 'workbench-link', 'serve', 'run', 'status', 'select']:
         command = commands.add_parser(name)
         command.add_argument('--job', required=True)
         if name in ['render', 'review-packet', 'review', 'assess', 'best-report', 'select']:
@@ -147,9 +147,7 @@ def main(args):
 
     def completed(**options):
         result = finish(args.job, **options)
-        bench = result['workbench']
-        target = bench['shortcuts'][0] if bench.get('mode') == 'final' else args.job
-        return {**result, 'preview': launch(target, not args.no_browser)}
+        return {**result, 'preview': launch(args.job, not args.no_browser, view='library')}
     if args.command == 'schema':
         from colorist_core.xmp import schema
         output(schema())
@@ -187,13 +185,9 @@ def main(args):
         output({'job': str(folder.resolve()), 'items': [{'id': i['id'], 'name': i['name'], 'original': str(inside(folder, i['original']))} for i in job['items']],
                 'tutorial': str(Path(folder) / 'tutorial/tutorial.json') if tutorial else None})
     elif args.command == 'workbench-link':
-        if Path(args.job).is_file():
-            output(finish(args.job)['workbench'])
-        else:
-            from colorist_core.workspace import ensure_entries
-            output(ensure_entries(args.job))
-    elif args.command == 'compact':
-        output(finish(args.job, compact_only=True))
+        from colorist_core.entries import resolve_job
+        from colorist_core.workspace import ensure_entries
+        output(ensure_entries(resolve_job(args.job)))
     elif args.command == 'track-scratch':
         from colorist_core.retention import track_scratch
         track_scratch(args.job, args.files)
@@ -239,13 +233,9 @@ def main(args):
         output(completed(ready_only=args.ready, identifiers=args.id, best_available=args.best_available))
     elif args.command == 'preview':
         if args.stop:
-            if Path(args.job).is_file():
-                from colorist_core.final_gallery import stop
-                stop(Path(args.job))
-                output({'stopped': True})
-                return 0
             import requests
-            state = read_json(Path(args.job) / 'server.json')
+            from colorist_core.entries import resolve_job
+            state = read_json(resolve_job(args.job) / 'server.json')
             requests.post(state['url'] + '/api/stop', json={}, headers={'X-Colorist-Token': state['token']}, timeout=5).raise_for_status()
             output({'stopped': True})
         else:
